@@ -1,0 +1,19 @@
+{
+  "name": "clean-tech-summer-agent",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "node scripts/static-server.mjs",
+    "dev": "npm run build && npx --yes wrangler@4.110.0 pages dev dist",
+    "build": "node scripts/build-pages.mjs",
+    "check": "node scripts/verify-static-site.mjs",
+    "test:core": "node scripts/test-decision-core.mjs",
+    "test:agent": "node scripts/test-agent-function.mjs",
+    "test:agent:live": "node scripts/live-agent-smoke.mjs",
+    "deploy:test": "node scripts/deploy-smoke.mjs",
+    "deploy:cloudflare": "npm run build && npx --yes wrangler@4.110.0 pages deploy dist --project-name clean-tech-summer-agent --branch main --commit-dirty=true",
+    "test": "npm run check && npm run test:core && npm run test:agent && npm run deploy:test",
+    "optimize:images": "powershell -ExecutionPolicy Bypass -File scripts/optimize-images.ps1"
+  }
+}

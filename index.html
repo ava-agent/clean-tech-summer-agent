@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>衣橱决策 Agent | Clean Tech Summer</title>
+    <meta
+      name="description"
+      content="个人穿搭购物决策 Agent，判断商品是否值得买，生成本季购物清单、搭配公式和避坑提醒。"
+    >
+    <meta property="og:title" content="衣橱决策 Agent | Clean Tech Summer">
+    <meta property="og:description" content="把商品、衣橱、场景和预算放进同一次购物判断。">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://style.rxcloud.group/">
+    <meta property="og:image" content="https://style.rxcloud.group/assets/optimized/clean-tech-summer-agent-hero-1600.jpg?v=20260713.2">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="theme-color" content="#f5f7fb">
+    <link rel="canonical" href="https://style.rxcloud.group/">
+    <link rel="preload" as="image" href="assets/optimized/silver-running-shoe-820.jpg">
+    <link rel="stylesheet" href="styles.css?v=20260713.3">
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到正文</a>
+
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="产品导航">
+        <a class="brand" href="#decision-center" aria-label="衣橱决策 Agent 首页">
+          <span class="brand-mark" aria-hidden="true">A</span>
+          <span>衣橱决策 Agent</span>
+        </a>
+
+        <nav class="side-nav">
+          <a class="is-active" href="#decision-center" aria-current="page">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20H5v-8.5Z"/></svg>
+            决策中心
+          </a>
+          <a href="#closet">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 7a4 4 0 0 1 8 0M6 7h12l-1 13H7L6 7Z"/></svg>
+            衣橱看板
+          </a>
+          <a href="#formulas">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h16"/></svg>
+            搭配灵感
+          </a>
+          <a href="#shopping">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 7h14l-2 8H8L6 3H3M9 20h.01M18 20h.01"/></svg>
+            购物清单
+          </a>
+          <a href="#radar">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/></svg>
+            避坑雷达
+          </a>
+          <a href="#guide">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 0-4-4V4Z"/></svg>
+            风格指南
+          </a>
+        </nav>
+
+        <section class="closet-mini" aria-label="我的衣橱概览">
+          <h2>我的衣橱</h2>
+          <p>夏装 48 件</p>
+          <div class="mini-strip" aria-hidden="true">
+            <img src="assets/optimized/tops-buy-types-720.jpg" alt="">
+            <img src="assets/optimized/bottoms-buy-types-720.jpg" alt="">
+            <img src="assets/optimized/shoes-buy-types-720.jpg" alt="">
+          </div>
+          <a href="#closet">查看全部</a>
+        </section>
+      </aside>
+
+      <main id="main" class="main">
+        <header id="decision-center" class="topbar">
+          <div>
+            <h1>衣橱决策 Agent</h1>
+            <p>把商品、已有衣橱、场景与预算放进同一次判断，减少重复购买，并给出可执行的替代与搭配建议。</p>
+          </div>
+          <div class="topbar-actions">
+            <a class="ghost-button" href="#guide">使用指南</a>
+            <button class="ghost-button" type="button" data-action="reset-demo">重置演示</button>
+          </div>
+        </header>
+
+        <section class="agent-flow" aria-label="Agent 工作流">
+          <article class="flow-step is-done">
+            <span>1</span>
+            <div>
+              <strong>Style Profiler</strong>
+              <p>分析风格与衣橱</p>
+            </div>
+          </article>
+          <article class="flow-step is-active">
+            <span>2</span>
+            <div>
+              <strong>Product Judge</strong>
+              <p>评估单品匹配度</p>
+            </div>
+          </article>
+          <article class="flow-step">
+            <span>3</span>
+            <div>
+              <strong>Outfit Composer</strong>
+              <p>生成搭配方案</p>
+            </div>
+          </article>
+          <article class="flow-step">
+            <span>4</span>
+            <div>
+              <strong>Budget Guard</strong>
+              <p>预算与优先级</p>
+            </div>
+          </article>
+        </section>
+
+        <section class="decision-grid">
+          <form class="agent-card input-panel" data-agent-form>
+            <div class="card-head">
+              <div>
+                <h2>输入商品链接或描述</h2>
+                <p>先让 Agent 判断：买、暂缓，还是找替代。</p>
+              </div>
+              <span class="status-dot" data-agent-provider>本地规则</span>
+            </div>
+
+            <div class="segmented-control" role="group" aria-label="输入模式">
+              <button type="button" aria-pressed="false" data-input-mode="link">商品链接</button>
+              <button class="is-selected" type="button" aria-pressed="true" data-input-mode="note">文字描述</button>
+            </div>
+
+            <label class="field">
+              <span data-input-label>商品描述</span>
+              <textarea
+                data-product-input
+                rows="4"
+                spellcheck="false"
+                autocomplete="off"
+                placeholder="例如：灰银复古跑鞋，通勤长走，预算 300-600 元"
+                aria-describedby="input-feedback"
+              >ASICS GEL-1130 灰银复古跑鞋，通勤长走，预算 300-600 元</textarea>
+            </label>
+            <p id="input-feedback" class="input-feedback" data-input-feedback aria-live="polite">已识别品牌、鞋型、颜色与使用场景。</p>
+
+            <div class="sample-row" aria-label="快速试算">
+              <button type="button" data-sample="shoe">灰银跑鞋</button>
+              <button type="button" data-sample="shirt">浅蓝衬衫</button>
+              <button type="button" data-sample="polo">黑色 Polo</button>
+              <button type="button" data-sample="avoid">避坑单品</button>
+            </div>
+
+            <fieldset class="field-group">
+              <legend>使用场景</legend>
+              <div class="choice-row" data-choice-group="scenario">
+                <button class="is-selected" type="button" aria-pressed="true" data-value="通勤">通勤</button>
+                <button type="button" aria-pressed="false" data-value="高温">高温</button>
+                <button type="button" aria-pressed="false" data-value="约会">约会</button>
+                <button type="button" aria-pressed="false" data-value="长走">长走</button>
+                <button type="button" aria-pressed="false" data-value="居家">居家</button>
+              </div>
+            </fieldset>
+
+            <div class="input-row">
+              <label class="field">
+                <span>预算范围</span>
+                <select data-budget>
+                  <option>300 - 600 元</option>
+                  <option>600 - 900 元</option>
+                  <option>900 元以上</option>
+                </select>
+              </label>
+              <fieldset class="field-group field-group--compact">
+                <legend>脚感偏好</legend>
+                <div class="choice-row" data-choice-group="comfort">
+                  <button class="is-selected" type="button" aria-pressed="true" data-value="舒适优先">舒适优先</button>
+                  <button type="button" aria-pressed="false" data-value="平衡">平衡</button>
+                  <button type="button" aria-pressed="false" data-value="颜值优先">颜值优先</button>
+                </div>
+              </fieldset>
+            </div>
+
+            <div class="action-row">
+              <button class="button button--primary" type="submit" data-agent-submit>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h12m0 0-5-5m5 5-5 5"/></svg>
+                <span data-submit-label>开始判断</span>
+              </button>
+              <button class="button button--quiet" type="button" data-action="generate-list">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+                生成购物清单
+              </button>
+            </div>
+            <p class="agent-privacy">点击判断后，当前商品、偏好和已记录衣橱名称会发送至 Ark Agent Plan；API 密钥仅保存在 Cloudflare 服务端。</p>
+
+            <div class="agent-insight" aria-live="polite">
+              <div>
+                <span>识别类型</span>
+                <strong data-signal="category">跑鞋</strong>
+              </div>
+              <div>
+                <span>风格信号</span>
+                <strong data-signal="style">灰银 / 低噪音</strong>
+              </div>
+              <div>
+                <span>风险提示</span>
+                <strong data-signal="risk">无明显风险</strong>
+              </div>
+              <div>
+                <span>下一步</span>
+                <strong data-signal="next">加入高优先级清单</strong>
+              </div>
+            </div>
+          </form>
+
+          <section class="agent-card product-preview" aria-label="当前商品">
+            <div class="card-head">
+              <div>
+                <h2 data-product-name>ASICS GEL-1130</h2>
+                <p data-product-meta>白银 / 复古跑鞋</p>
+              </div>
+              <span class="product-tag" data-product-tag>跑鞋</span>
+            </div>
+            <figure>
+              <img
+                data-product-image
+                src="assets/optimized/silver-running-shoe-820.jpg"
+                width="820"
+                height="615"
+                alt="灰银复古科技跑鞋单品图"
+              >
+            </figure>
+            <dl class="product-facts">
+              <div>
+                <dt>参考价格</dt>
+                <dd data-product-price>300 - 600 元</dd>
+              </div>
+              <div>
+                <dt>适合场景</dt>
+                <dd data-product-scene>通勤 / 长走 / 日常</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="agent-card verdict-card" aria-label="Agent 判断结果">
+            <div class="verdict-top">
+              <div>
+                <h2>Agent 判断结果</h2>
+                <p data-verdict-summary>高度匹配你的风格与需求，建议入手。</p>
+              </div>
+              <strong class="verdict verdict--buy" data-verdict>买</strong>
+            </div>
+
+            <div class="score-list" aria-label="评分">
+              <div class="score-row">
+                <span>风格匹配</span>
+                <meter min="0" max="100" value="88" data-score="style"></meter>
+                <strong data-score-label="style">88</strong>
+              </div>
+              <div class="score-row">
+                <span>复用率</span>
+                <meter min="0" max="100" value="85" data-score="reuse"></meter>
+                <strong data-score-label="reuse">85</strong>
+              </div>
+              <div class="score-row">
+                <span>舒适度</span>
+                <meter min="0" max="100" value="92" data-score="comfort"></meter>
+                <strong data-score-label="comfort">92</strong>
+              </div>
+              <div class="score-row">
+                <span>优先级</span>
+                <meter min="0" max="100" value="86" data-score="priority"></meter>
+                <strong data-score-label="priority">86</strong>
+              </div>
+            </div>
+
+            <div class="reason-block">
+              <h3>判断理由</h3>
+              <ul data-reasons>
+                <li>银白色系干净百搭，适配通勤和长走场景。</li>
+                <li>缓震跑鞋能保留舒适度，同时不会破坏 Clean Tech Summer 主线。</li>
+                <li>可搭白 T、浅蓝开领衬衫、炭灰西裤和西装短裤。</li>
+              </ul>
+            </div>
+
+            <div class="decision-brief">
+              <div class="confidence-line">
+                <span>决策置信度</span>
+                <meter min="0" max="100" value="92" data-confidence-meter></meter>
+                <strong data-confidence>92%</strong>
+              </div>
+              <h3>规则证据</h3>
+              <div class="rule-chip-list" data-rule-chips>
+                <span>银白低饱和</span>
+                <span>通勤长走</span>
+                <span>高复用鞋履</span>
+              </div>
+              <dl>
+                <div>
+                  <dt>下一步</dt>
+                  <dd data-next-step>加入高优先级清单，优先比价 300 - 600 元区间。</dd>
+                </div>
+                <div>
+                  <dt>替代方案</dt>
+                  <dd data-alternative>New Balance 2002R 灰、ASICS GEL-NYC 白灰。</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="action-row">
+              <button class="button button--primary" type="button" data-action="add-to-list">加入购物清单</button>
+              <button class="button button--quiet" type="button" data-action="show-outfits">查看搭配方案</button>
+              <button class="button button--quiet" type="button" data-action="export-decision">导出决策</button>
+            </div>
+            <p class="action-status" data-action-status aria-live="polite"></p>
+            <pre class="export-output" data-export-output hidden></pre>
+            <div class="decision-history">
+              <div class="decision-history-head">
+                <h3>最近判断</h3>
+                <button type="button" data-action="clear-history" hidden>清空</button>
+              </div>
+              <p class="decision-history-empty" data-history-empty>完成一次判断后，可在这里快速回看。</p>
+              <div class="decision-history-list" data-decision-history aria-label="最近判断记录"></div>
+            </div>
+          </section>
+        </section>
+
+        <section class="module-grid">
+          <article id="shopping" class="module-card shopping-module">
+            <div class="module-head">
+              <h2>本季优先购买清单</h2>
+              <div class="module-head-actions">
+                <span data-list-state>已按复用率排序</span>
+                <button type="button" data-action="restore-list">恢复推荐</button>
+              </div>
+            </div>
+            <div class="budget-panel">
+              <div class="budget-summary-row">
+                <span>本轮预算</span>
+                <strong data-budget-total>约 1,560 元</strong>
+              </div>
+              <meter min="0" max="2400" value="1560" data-budget-meter></meter>
+              <p data-budget-note>先买前 2 件，覆盖通勤、高温和长走三个高频场景。</p>
+              <label class="budget-limit-control">
+                <span>预算上限</span>
+                <select data-budget-limit aria-label="本季购物预算上限">
+                  <option value="1200">1,200 元</option>
+                  <option value="1800">1,800 元</option>
+                  <option value="2400" selected>2,400 元</option>
+                  <option value="3000">3,000 元</option>
+                </select>
+              </label>
+            </div>
+            <ol class="shopping-list" data-shopping-list>
+              <li>
+                <span class="list-rank">1</span>
+                <div><strong>浅蓝开领衬衫</strong><small>通勤 / 高温 / 复用率 92%</small></div>
+                <em>高</em>
+              </li>
+              <li>
+                <span class="list-rank">2</span>
+                <div><strong>灰银跑鞋</strong><small>通勤 / 长走 / 复用率 88%</small></div>
+                <em>高</em>
+              </li>
+              <li>
+                <span class="list-rank">3</span>
+                <div><strong>深灰西裤</strong><small>通勤 / 约会 / 复用率 85%</small></div>
+                <em>中</em>
+              </li>
+              <li>
+                <span class="list-rank">4</span>
+                <div><strong>黑色短袖 Polo</strong><small>通勤 / 约会 / 复用率 83%</small></div>
+                <em>中</em>
+              </li>
+            </ol>
+          </article>
+
+          <article id="formulas" class="module-card formula-module">
+            <div class="module-head">
+              <h2>万能搭配公式</h2>
+              <button type="button" data-action="cycle-formula">换一组</button>
+            </div>
+            <div class="formula-stack" data-formulas>
+              <div class="formula-line is-highlighted">
+                <strong>公式 01</strong>
+                <span>白 T</span>
+                <i>+</i>
+                <span>炭灰西裤</span>
+                <i>+</i>
+                <span>灰银跑鞋</span>
+                <i>+</i>
+                <span>托特包</span>
+              </div>
+              <div class="formula-line">
+                <strong>公式 02</strong>
+                <span>黑 Polo</span>
+                <i>+</i>
+                <span>深蓝牛仔</span>
+                <i>+</i>
+                <span>黑灰跑鞋</span>
+              </div>
+              <div class="formula-line">
+                <strong>公式 03</strong>
+                <span>浅蓝开领衬衫</span>
+                <i>+</i>
+                <span>炭灰百慕大</span>
+                <i>+</i>
+                <span>白灰跑鞋</span>
+              </div>
+              <div class="formula-line">
+                <strong>公式 04</strong>
+                <span>工装衬衫</span>
+                <i>+</i>
+                <span>宽裤</span>
+                <i>+</i>
+                <span>缓震跑鞋</span>
+              </div>
+            </div>
+          </article>
+
+          <article id="radar" class="module-card radar-module">
+            <div class="module-head">
+              <h2>避坑雷达</h2>
+              <span data-radar-state>4 条规则正在监控</span>
+            </div>
+            <ul class="radar-list">
+              <li class="danger">
+                <strong>厚重老爹鞋</strong>
+                <span>夏季重心太沉，容易压矮比例。</span>
+                <em>不建议买</em>
+              </li>
+              <li class="warn">
+                <strong>夸张图案 / 大 LOGO</strong>
+                <span>会降低复用率，也偏离干净主线。</span>
+                <em>谨慎考虑</em>
+              </li>
+              <li class="warn">
+                <strong>低跟凉拖 / 塑料感</strong>
+                <span>通勤与约会场景都不稳定。</span>
+                <em>谨慎考虑</em>
+              </li>
+              <li class="good">
+                <strong>基础纯色单品</strong>
+                <span>易搭配、复用率高，优先级更高。</span>
+                <em>优先考虑</em>
+              </li>
+            </ul>
+          </article>
+        </section>
+
+        <section id="closet" class="module-card closet-module">
+          <div class="module-head">
+            <div>
+              <h2>我的衣橱</h2>
+              <p>Agent 会把已有单品作为约束，避免重复购买。</p>
+            </div>
+            <button type="button" data-action="add-closet-item">记录当前单品</button>
+          </div>
+          <div class="closet-health" aria-label="衣橱缺口分析">
+            <article>
+              <span>上衣覆盖</span>
+              <meter min="0" max="100" value="82" data-gap-meter="tops"></meter>
+              <strong data-gap-label="tops">82%</strong>
+            </article>
+            <article>
+              <span>下装覆盖</span>
+              <meter min="0" max="100" value="74" data-gap-meter="bottoms"></meter>
+              <strong data-gap-label="bottoms">74%</strong>
+            </article>
+            <article>
+              <span>鞋履覆盖</span>
+              <meter min="0" max="100" value="68" data-gap-meter="shoes"></meter>
+              <strong data-gap-label="shoes">68%</strong>
+            </article>
+            <article>
+              <span>配饰覆盖</span>
+              <meter min="0" max="100" value="56" data-gap-meter="accessories"></meter>
+              <strong data-gap-label="accessories">56%</strong>
+            </article>
+          </div>
+          <p class="closet-gap-note" data-gap-note>当前缺口：浅蓝开领衬衫、灰银跑鞋、低调配饰。优先补能连接已有白 T 和炭灰裤的单品。</p>
+          <div class="closet-memory">
+            <div class="closet-memory-head">
+              <strong>已记录约束</strong>
+              <span data-closet-count>0 件</span>
+            </div>
+            <p class="closet-memory-empty" data-closet-empty>尚未记录个人单品；判断后可将当前单品写入本地衣橱。</p>
+            <ul class="closet-memory-list" data-closet-items aria-label="已记录衣橱单品"></ul>
+          </div>
+          <div class="closet-strip" aria-label="衣橱单品">
+            <article>
+              <img src="assets/optimized/tops-buy-types-720.jpg" loading="lazy" alt="上衣类型参考">
+              <strong>上衣</strong>
+              <span>白 T / 浅蓝衬衫 / 黑 Polo</span>
+            </article>
+            <article>
+              <img src="assets/optimized/bottoms-buy-types-720.jpg" loading="lazy" alt="裤子类型参考">
+              <strong>下装</strong>
+              <span>炭灰西裤 / 深蓝牛仔 / 百慕大</span>
+            </article>
+            <article>
+              <img src="assets/optimized/shoes-buy-types-720.jpg" loading="lazy" alt="鞋型参考">
+              <strong>鞋履</strong>
+              <span>灰白德训 / 黑灰跑鞋 / 白灰低帮</span>
+            </article>
+            <article>
+              <img src="assets/optimized/accessories-buy-types-720.jpg" loading="lazy" alt="配饰类型参考">
+              <strong>配饰</strong>
+              <span>低帽冠帽 / 手表 / 素戒 / 中筒袜</span>
+            </article>
+          </div>
+        </section>
+
+        <section id="how-it-works" class="media-story" aria-labelledby="media-story-title">
+          <div class="section-heading media-story-heading">
+            <span class="section-number">System</span>
+            <div>
+              <h2 id="media-story-title">一次判断，落到可执行清单</h2>
+              <p>从商品识别到预算排序，在线推理与本地回退共享同一份结构化结果。</p>
+            </div>
+          </div>
+
+          <div class="media-story-grid">
+            <figure class="promo-film">
+              <video
+                controls
+                muted
+                playsinline
+                preload="metadata"
+                poster="assets/optimized/clean-tech-summer-agent-hero-1600.jpg?v=20260713.2"
+                aria-label="Clean Tech Summer 衣橱决策 Agent 六秒风格演示"
+              >
+                <source src="assets/optimized/clean-tech-summer-agent-promo-720.mp4?v=20260713.2" type="video/mp4">
+                你的浏览器暂不支持视频播放。
+              </video>
+              <figcaption>Clean Tech Summer 风格演示：浅蓝、炭灰与灰银跑鞋构成可复用的夏季主线。</figcaption>
+            </figure>
+
+            <figure class="workflow-figure">
+              <img
+                src="assets/optimized/agent-plan-workflow.png?v=20260713.2"
+                width="238"
+                height="558"
+                loading="lazy"
+                alt="商品输入经过风格识别与 Ark Agent Plan，输出结构化购买判断；服务不可用时转入本地规则回退，最后生成清单、搭配与预算。"
+              >
+              <figcaption>Ark Agent Plan 在线判断；异常时自动切换本地规则，购物流程不中断。</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section id="guide" class="guide-section">
+          <div class="section-heading">
+            <span class="section-number">Guide</span>
+            <div>
+              <h2>Clean Tech Summer 风格指南</h2>
+              <p>保留原网站的关键规则，作为 Agent 的判断依据。</p>
+            </div>
+          </div>
+
+          <div class="guide-grid">
+            <article class="guide-card">
+              <h3>主风格</h3>
+              <p>干净韩系轻熟 + 城市科技跑鞋 + 少量轻老钱元素。不走行政商务，也不靠大 logo 和夸张配饰。</p>
+            </article>
+            <article class="guide-card">
+              <h3>先买三件</h3>
+              <p>浅蓝开领短袖衬衫、炭灰西装百慕大短裤、灰银或白灰复古跑鞋。</p>
+            </article>
+            <article class="guide-card">
+              <h3>跑鞋方向</h3>
+              <p>ASICS GEL-1130 / GEL-NYC / GEL-KAYANO、New Balance 2002R / 1906R、HOKA Transport、Brooks Ghost Max。</p>
+            </article>
+            <article class="guide-card">
+              <h3>暂停购买</h3>
+              <p>硬底乐福鞋、薄底小白鞋、卡其短裤、软肩 blazer、全身米色老钱风、彩色厚底跑鞋、粗链、多戒指。</p>
+            </article>
+          </div>
+
+          <figure class="media-frame">
+            <img
+              src="assets/optimized/summer-tryon-contact-sheet-1100.jpg"
+              width="1100"
+              height="1196"
+              loading="lazy"
+              alt="夏季试穿效果图拼版"
+            >
+            <figcaption>试穿参考图用于帮助 Agent 维持风格边界：干净、低调、舒适、可复用。</figcaption>
+          </figure>
+
+          <div class="term-list" aria-label="电商关键词">
+            <button class="term" type="button" data-copy="男 高克重 白色 T恤 纯色 220g">
+              <span>男 高克重 白色 T恤 纯色 220g</span>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 8h10v12H8zM6 16H4V4h12v2"/></svg>
+            </button>
+            <button class="term" type="button" data-copy="男 开领短袖衬衫 浅蓝 垂感 宽松">
+              <span>男 开领短袖衬衫 浅蓝 垂感 宽松</span>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 8h10v12H8zM6 16H4V4h12v2"/></svg>
+            </button>
+            <button class="term" type="button" data-copy="ASICS GEL 1130 灰银 男">
+              <span>ASICS GEL 1130 灰银 男</span>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 8h10v12H8zM6 16H4V4h12v2"/></svg>
+            </button>
+            <button class="term" type="button" data-copy="New Balance 2002R 灰 男">
+              <span>New Balance 2002R 灰 男</span>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 8h10v12H8zM6 16H4V4h12v2"/></svg>
+            </button>
+          </div>
+          <p class="copy-status" aria-live="polite"></p>
+        </section>
+
+        <footer class="footer">
+          <p>清单、衣橱与判断历史保存在浏览器本地；仅在发起在线判断时，将当前输入、所选偏好和衣橱名称发送至 Ark Agent Plan。</p>
+        </footer>
+      </main>
+    </div>
+
+    <script type="module" src="script.js?v=20260713.3"></script>
+  </body>
+</html>

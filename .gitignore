@@ -1,0 +1,7 @@
+dist/
+.wrangler/
+node_modules/
+output/
+*.log
+.dev.vars
+.dev.vars.*
