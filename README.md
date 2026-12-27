@@ -45,6 +45,7 @@ npm run serve
 - `npm run check` 构建并检查语法、资源引用、路由、安全响应头、单文件小于 1 MB 和总输出小于 2 MB。
 - `npm test` 包含上述检查、Node 单元与接口测试，以及临时端口的 HTTP 响应和文件摘要校验。无需云账号或模型密钥。
 - `npm run test:browser` 使用 Playwright，默认优先使用已安装的 Chromium，没有时使用 Chrome。无浏览器的环境先执行 `npx playwright install chromium`。截图保存在 `output/playwright/`。AI 成功、拒绝、限流与过期响应使用模拟数据，不消耗推理额度。
+- Chromium 在 390 和 1440 像素下模拟入口脚本延后 400 毫秒到达，检查首屏布局偏移之和低于 0.05、解码资源少于 950,000 字节，且无模型和视频请求。此为合成测试，不代表真实用户分布。
 - 可用 `npx playwright install webkit firefox` 安装其他内核，再设置 `$env:BROWSER = 'webkit'` 或 `'firefox'` 执行浏览器测试。WebKit 模式不注入截图样式，以便独立核对 CSP。测试后清除该环境变量。
 
 ## 发布和验证

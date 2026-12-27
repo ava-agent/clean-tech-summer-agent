@@ -49,9 +49,10 @@ export function drawGallery(result, fit, count, current, single) {
   const outfit = fit && !single;
   const image = outfit ? portrait(fit.index, true) : garment(selected, product.key);
   // Keep the actual image in the DOM while updating an unrelated field.
-  if ($("#preview").imageKey !== image.text) {
-    render("#preview", image);
-    $("#preview").imageKey = image.text;
+  const preview = $("#preview");
+  if (preview.imageKey !== image.text) {
+    if (!outfit || preview.querySelector("img")?.getAttribute("src") !== lookImage(fit.index)) render("#preview", image);
+    preview.imageKey = image.text;
   }
   $('[data-action="zoom"]').hidden = !fit && !product.key && !selected.photo;
   render("#photo-label", fit ? html`<div class="segmented" role="group" aria-label="预览方式">

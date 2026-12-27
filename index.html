@@ -16,6 +16,14 @@
   <link rel="preload" href="/assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="modulepreload" href="/views.js">
   <link rel="modulepreload" href="/catalog.js">
+  <link rel="modulepreload" href="/studio.js">
+  <link rel="modulepreload" href="/outfits.js">
+  <link rel="modulepreload" href="/wardrobe.js">
+  <link rel="modulepreload" href="/decision-core.js">
+  <link rel="modulepreload" href="/stylist.js">
+  <link rel="modulepreload" href="/advice.js">
+  <link rel="modulepreload" href="/media.js">
+  <link rel="preload" as="image" href="/assets/optimized/look-promenade.webp" fetchpriority="high">
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/script.js"></script>
 </head>
@@ -59,7 +67,7 @@
         <div class="decision">
           <div class="gallery">
             <div class="gallery-main">
-              <div id="preview"></div>
+              <div id="preview"><img class="look-photo" width="704" height="880" src="/assets/optimized/look-promenade.webp" alt="浅蓝开领衬衫搭配深灰长裤、托特包和灰银跑鞋" fetchpriority="high"></div>
               <div id="photo-label"></div>
               <div id="look-switch"></div>
               <button type="button" class="icon-button white-button" data-action="zoom" title="查看款式大图" aria-label="查看款式大图"><svg aria-hidden="true"><use href="/icons.svg#Maximize2"/></svg></button>

@@ -89,6 +89,42 @@ async function audit(page, label, wcag = true) {
   for (const [id, target] of report) issues.push(label + " " + id + ": " + target);
 }
 
+async function coldLoad(width, height) {
+  const page = await browser.newPage({
+    viewport: { width, height }, locale: "zh-CN", isMobile: width < 660, hasTouch: width < 660,
+  });
+  try {
+    await page.addInitScript(() => {
+      window.loadingShift = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.loadingShift += entry.value;
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    // Hold only the entry module so the initial layout is painted before hydration.
+    await page.route("**/script.js", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await route.continue();
+    });
+    await page.goto(url + "/", { waitUntil: "networkidle", timeout: 45000 });
+    await page.locator("#match .kit-photos").waitFor({ timeout: 12000 });
+    const metrics = await page.evaluate(() => {
+      const entries = [...performance.getEntriesByType("resource"), ...performance.getEntriesByType("navigation")];
+      return {
+        shift: window.loadingShift, bytes: entries.reduce((sum, item) => sum + item.decodedBodySize, 0),
+        unexpected: entries.filter((e) => e.name.includes("/api/") || e.name.includes(".mp4")).length,
+        cover: document.querySelector("#preview img")?.naturalWidth,
+      };
+    });
+    console.log("Cold load", width, metrics);
+    assert.ok(metrics.shift < .05, "unstable opening layout");
+    assert.ok(metrics.bytes < 950000 && metrics.bytes > 0, "initial page budget");
+    assert.equal(metrics.unexpected, 0);
+    assert.equal(metrics.cover, 704);
+  } finally {
+    await page.close();
+  }
+}
+
 async function shopping(page) {
   let hits = 0;
   page.on("request", (req) => { if (req.url().endsWith("/api/agent")) hits++; });
@@ -511,6 +547,10 @@ try {
   browser = await type.launch({ headless: true, channel });
   console.log(`${url} | ${engine} ${browser.version()} | ${folder}`);
   if (process.env.TEST_FOCUS !== "outfits") {
+    if (type === chromium) {
+      await coldLoad(1440, 960);
+      await coldLoad(390, 844);
+    }
     const desktop = await newPage(1440, 960);
     await audit(desktop, "desktop dashboard");
     await screenshot(desktop, "desktop", true);
