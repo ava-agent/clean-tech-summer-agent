@@ -113,6 +113,17 @@ test("fitting tips address the selected item; mixed or irrelevant checks are exp
   }
 });
 
+test("known short-sleeve cuts use a labeled fitting check and never inherit long-sleeve cuff advice", async () => {
+  const irrelevant = { ...response, tip: "抬手检查时，确保衬衫下摆平整不外露，袖口贴合手腕且无褶皱。" };
+  for (const type of ["亚麻开领短袖衬衫", "短袖工装衬衫", "纯棉 T 恤", "针织 Polo 衫", "百慕大短裤"]) {
+    const res = await send({ body: { ...payload, type }, run: async () => ({ response: irrelevant }) });
+    const advice = parseAdvice((await res.json()).advice);
+    assert.equal(advice.tipSource, "guide");
+    assert.doesNotMatch(advice.tip, /手腕/);
+    assert.equal(advice.outfit, irrelevant.outfit);
+  }
+});
+
 test("contradictory same-color labels are removed without changing the outfit or genuine tonal pairs", async () => {
   for (const [lower, related] of [["卡其色", false], ["军绿色", false], ["炭灰色", false], ["深蓝色", true], ["靛蓝色", true]]) {
     const outfit = `浅蓝亚麻开领短袖衬衫搭配同色系的${lower}直筒裤与白色帆布鞋，低饱和色调通勤利落。`;

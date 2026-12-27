@@ -89,6 +89,16 @@ export function focusAdvice(value, type, color) {
   if (!advice) return null;
   advice.outfit = colorWording(advice.outfit, color);
   if (advice.outfit.length < 18) return null;
+  // The selected summer templates have known cuts. Reuse the same check every time
+  // instead of inferring cuff length, fabric behavior or fitting from the model.
+  const fixed = {
+    [selectedStyles.shirt]: "双臂向前平举，肩背不紧绷，短袖袖口不勒上臂。",
+    [selectedStyles.overshirt]: "套上常穿的内搭再抬手，确认肩背和袖口仍有余量。",
+    [selectedStyles.tee]: "抬手再放下，确认圆领能回弹、下摆不会明显上窜。",
+    [selectedStyles.polo]: "抬手后放松双肩，确认领口平整、下摆回到腰线下方。",
+    [selectedStyles.shorts]: "坐下再起身，检查短裤裤脚和大腿之间还有活动余量。",
+  };
+  if (Object.hasOwn(fixed, type)) return { outfit: advice.outfit, tip: fixed[type], tipSource: "guide" };
   const [, , aligned, mismatch, local] = fittingFor(type);
   if (aligned.test(advice.tip) && !mismatch.test(advice.tip)) return { outfit: advice.outfit, tip: advice.tip };
   return { outfit: advice.outfit, tip: local, tipSource: "guide" };

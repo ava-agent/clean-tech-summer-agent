@@ -19,7 +19,7 @@ const issues = [];
 const scans = [];
 let browser;
 const axe = fileURLToPath(import.meta.resolve("axe-core"));
-const sampleAdvice = { outfit: "黑色上衣配深蓝长裤和白色运动鞋，拉开明暗层次。", tip: "抬起手臂看看肩线是否平整。" };
+const sampleAdvice = { outfit: "浅蓝衬衫配深蓝长裤和白色运动鞋，拉开明暗层次。", tip: "抬起手臂看看肩线是否平整。", tipSource: "guide" };
 const imagePath = (name) => `${folder}/${name}.png`;
 
 async function newPage(width, height, setup = null) {
@@ -252,13 +252,14 @@ async function recommendations(page) {
   await see(page, "#sheet", "请求较多");
   await click(page, "generate");
   await see(page, "#sheet", sampleAdvice.tip);
+  await see(page, "#sheet", "本地试穿提醒");
   await click(page, "close");
   await click(page, "advice");
   await see(page, "#sheet", sampleAdvice.outfit);
   assert.equal(calls.length, 4);
   await click(page, "close");
   await click(page, "share");
-  assert.match(await page.locator(".summary").inputValue(), /AI 试穿提醒/);
+  assert.match(await page.locator(".summary").inputValue(), /本地 试穿提醒/);
   await page.keyboard.press("Escape");
   await click(page, "settings");
   await audit(page, "data settings");
