@@ -189,7 +189,8 @@ export function adviceView(result, state, status, advice, fit) {
     <h3>试穿检查</h3><p>${result.check}</p>
     <h3>替代方案</h3><p>${result.alternative}</p>
     <div class="advice-area"><h3>${icon("Sparkles")} AI 造型师</h3>
-    ${status === "ready" ? html`<p>${advice.outfit}</p><p>${advice.tip}</p>${help("Cloudflare Workers AI 生成，仅作穿搭参考。")}`
+    ${status === "ready" ? html`<p>${advice.outfit}</p><p>${advice.tipSource === "guide" ? "本地试穿提醒：" : ""}${advice.tip}</p>
+      ${help("搭配由 Cloudflare Workers AI 生成，仅作参考。")}`
       : status === "loading" ? html`<p role="status">正在生成搭配建议…</p>`
         : html`${status === "limited" ? html`<p role="status">请求较多，请稍后再试。本地建议仍然可用。</p>`
           : status === "error" ? html`<p role="status">在线建议暂不可用，已保留本地搭配。</p>` : ""}

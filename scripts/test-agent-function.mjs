@@ -95,6 +95,24 @@ test("client never needs to send a link, closet content, price, history, or the 
   assert.deepEqual(await res.json(), { advice: response });
 });
 
+test("fitting tips address the selected item; mixed or irrelevant checks are explicitly local", async () => {
+  const unrelated = { ...response, tip: "抬手看肩背是否紧绷，坐下看腰臀余量，试走看脚趾后跟是否贴合。" };
+  for (const [type, check, focus] of [
+    ["衬衫", /肩背/, /抬手/], ["长裤", /腰头/, /坐下/], ["运动跑鞋", /后跟/, /试走/],
+    ["包袋", /提手/, /试背/], ["帽子", /帽檐/, /帽深/], ["配饰", /试戴/, /佩戴/],
+  ]) {
+    const res = await send({ body: { ...payload, type }, run: async (_, options) => {
+      assert.match(options.messages[0].content, focus);
+      return { response: unrelated };
+    } });
+    const parsed = parseAdvice((await res.json()).advice);
+    assert.equal(parsed.tipSource, "guide");
+    assert.match(parsed.tip, check);
+    assert.equal(parsed.outfit, unrelated.outfit);
+    assert.notEqual(parsed.tip, unrelated.tip);
+  }
+});
+
 test("structured responses and provider string formats are supported", async () => {
   for (const output of [{ response }, response, { choices: [{ message: { content: JSON.stringify(response) } }] }]) {
     const res = await send({ run: async () => output });

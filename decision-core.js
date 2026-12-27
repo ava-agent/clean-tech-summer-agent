@@ -233,6 +233,6 @@ export function summary(result, state, advice, fit) {
     `搭配：${(fit?.rows || outfitFor(result, state)).map(({ item }) => item.name).join(" + ")}`,
     ...(fit && fit.cost !== null ? [`整套还需 ¥${fit.cost}（清单待付 ¥${fit.pending}，新增 ¥${fit.extra}）`] : []),
     `试穿：${check}`, `替代：${alternative}`,
-    ...(advice ? [`AI 搭配建议：${advice.outfit}`, `AI 试穿提醒：${advice.tip}`] : []),
+    ...(advice ? [`AI 搭配建议：${advice.outfit}`, `${advice.tipSource === "guide" ? "本地" : "AI"} 试穿提醒：${advice.tip}`] : []),
   ].join("\n");
 }

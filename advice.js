@@ -44,5 +44,37 @@ export function parseAdvice(value) {
       !/\p{Script=Han}{2}/u.test(text) || /[<>#@¥￥$]|\p{Cc}|https?:|www\.|下单|建议买|入手|购买|预算|价格|折扣|[0-9]\s*元/iu.test(text)) return null;
     output[field] = text.trim();
   }
+  if (value?.tipSource === "guide") output.tipSource = "guide";
   return output;
+}
+
+const fitting = [
+  [/鞋/, "只写穿常用袜子试走、检查前掌或后跟。",
+    /脚|鞋|后跟|前掌|足|趾/, /腰|袖|领|臀|肩/,
+    "穿常用袜子试走几步，脚趾不顶鞋头、后跟不滑动。"],
+  [/裤|下装/, "只写坐下后检查腰头或大腿余量。",
+    /裤|腰|臀|腿|膝|裆/, /袖|领|肩|脚趾|鞋跟|后跟/,
+    "坐下再起身，确认腰头不勒，大腿处没有明显拉扯。"],
+  [/包/, "只写试背后检查提手或肩带。",
+    /提手|包|试背|肩带/, /脚趾|领口|腰臀|后跟/,
+    "装入日常物件试背，确认提手长度合适，肩带不滑落。"],
+  [/帽/, "只写戴帽后检查帽深或松紧。",
+    /帽|戴|额|后扣/, /脚趾|袖|腰臀|后跟/,
+    "戴好后轻轻转头，确认帽檐不挡视线，后扣不勒。"],
+  [/配饰/, "只写佩戴时检查稳定性和活动余量。",
+    /佩戴|试戴|松紧|配饰|转动/, /脚趾|腰臀|后跟/,
+    "试戴后活动几次，检查边缘是否摩擦、固定位置是否滑动。"],
+  [/.*/, "只写抬手或向前伸手时检查上衣肩背、下摆或袖口。",
+    /手臂|肩|袖|领|下摆|腋|胸|衣摆|肩背/, /腰臀|腰头|裤|鞋|脚趾|后跟|前掌|大腿/,
+    "双手向前平举，肩背不紧绷，下摆不会明显上窜。"],
+];
+const fittingFor = (type) => fitting.find(([pattern]) => pattern.test(type));
+export const fittingPrompt = (type) => fittingFor(type)[1];
+
+export function focusAdvice(value, type) {
+  const advice = parseAdvice(value);
+  if (!advice) return null;
+  const [, , aligned, mismatch, local] = fittingFor(type);
+  if (aligned.test(advice.tip) && !mismatch.test(advice.tip)) return { outfit: advice.outfit, tip: advice.tip };
+  return { outfit: advice.outfit, tip: local, tipSource: "guide" };
 }
