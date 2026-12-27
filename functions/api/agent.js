@@ -63,7 +63,7 @@ async function infer(ai, data) {
   if (cached && cached.expires > Date.now()) return cached.value;
   const options = {
     messages: [
-      { role: "system", content: `你是夏季男装造型师。用指定单品和颜色搭配一套低饱和、利落的衣服。保持输入的主角款式，不增添或改写它的材质和颜色。用简体中文，只输出含两个字符串的 JSON 对象。outfit 写35至55字，包含上装、下装、鞋和一处配色理由。tip 写20至40字，一个动作和可观察的合适标准。${fittingPrompt(type)}不要假定衣橱，不谈体型、购买、价格、品牌、健康，不带链接。` },
+      { role: "system", content: `你是夏季男装造型师。用指定单品和颜色搭配一套低饱和、利落的衣服。保持输入的主角款式，不增添或改写它的材质和颜色。用简体中文，只输出含两个字符串的 JSON 对象。outfit 写35至55字，包含上装、下装、鞋和一处具体穿法。用明暗或廓形说明效果，避免“同色系”“撞色”等术语。tip 写20至40字，一个动作和可观察的合适标准。${fittingPrompt(type)}不要假定衣橱，不谈体型、购买、价格、品牌、健康，不带链接。` },
       { role: "user", content: key },
     ],
     response_format: { type: "json_object" },
@@ -72,7 +72,7 @@ async function infer(ai, data) {
   };
   const result = await ai.run(model, options);
   const body = result?.response ?? result?.choices?.[0]?.message?.content ?? result;
-  const value = focusAdvice(typeof body === "string" ? JSON.parse(body) : body, type);
+  const value = focusAdvice(typeof body === "string" ? JSON.parse(body) : body, type, color);
   if (value) {
     if (suggestions.size >= 128) suggestions.delete(suggestions.keys().next().value);
     suggestions.set(key, { value, expires: Date.now() + ttl });

@@ -71,9 +71,24 @@ const fitting = [
 const fittingFor = (type) => fitting.find(([pattern]) => pattern.test(type));
 export const fittingPrompt = (type) => fittingFor(type)[1];
 
-export function focusAdvice(value, type) {
+const colorGroups = {
+  蓝: "蓝靛", 靛: "蓝靛", 灰: "灰银", 银: "灰银", 绿: "绿", 红: "红", 白: "白", 黑: "黑",
+  米: "米棕卡其驼", 棕: "米棕卡其驼",
+};
+
+function colorWording(text, color) {
+  const group = colorGroups[color?.match(/[蓝靛灰银绿红白黑米棕]/)?.[0]];
+  if (!group || !text.startsWith(color.replace(/色$/, ""))) return text;
+  // Remove only an unsupported adjective before an explicit color, not the outfit.
+  return text.replace(/同色系(?:的)?(?=(?:浅|深|藏|暗|炭|淡|亮|墨|军|橄榄)?(卡其|蓝|靛|绿|红|灰|银|白|黑|米|棕|驼|黄|紫|橙))/g,
+    (term, next) => group.includes(next) ? term : "");
+}
+
+export function focusAdvice(value, type, color) {
   const advice = parseAdvice(value);
   if (!advice) return null;
+  advice.outfit = colorWording(advice.outfit, color);
+  if (advice.outfit.length < 18) return null;
   const [, , aligned, mismatch, local] = fittingFor(type);
   if (aligned.test(advice.tip) && !mismatch.test(advice.tip)) return { outfit: advice.outfit, tip: advice.tip };
   return { outfit: advice.outfit, tip: local, tipSource: "guide" };

@@ -113,6 +113,14 @@ test("fitting tips address the selected item; mixed or irrelevant checks are exp
   }
 });
 
+test("contradictory same-color labels are removed without changing the outfit or genuine tonal pairs", async () => {
+  for (const [lower, related] of [["卡其色", false], ["军绿色", false], ["炭灰色", false], ["深蓝色", true], ["靛蓝色", true]]) {
+    const outfit = `浅蓝亚麻开领短袖衬衫搭配同色系的${lower}直筒裤与白色帆布鞋，低饱和色调通勤利落。`;
+    const res = await send({ run: async () => ({ response: { ...response, outfit } }) });
+    assert.equal((await res.json()).advice.outfit, related ? outfit : outfit.replace("同色系的", ""));
+  }
+});
+
 test("structured responses and provider string formats are supported", async () => {
   for (const output of [{ response }, response, { choices: [{ message: { content: JSON.stringify(response) } }] }]) {
     const res = await send({ run: async () => output });
