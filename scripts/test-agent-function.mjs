@@ -1,84 +1,167 @@
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { onRequestGet, onRequestPost, __test } from "../functions/api/agent.js";
+import { onRequest } from "../functions/api/agent.js";
+import { adviceRequest, parseAdvice } from "../advice.js";
+import { evaluate } from "../decision-core.js";
+import { initial } from "../wardrobe.js";
 
-const env = {
-  ARK_AGENT_PLAN_API_KEY: "test-key",
-  ARK_BASE_URL: "https://ark.example/api/plan/v3",
-  ARK_MODEL: "ark-code-latest",
-};
-
-const health = await onRequestGet({ env });
-assert.equal(health.status, 200);
-assert.equal((await health.json()).ready, true);
-
-const invalidOrigin = await onRequestPost({
-  request: new Request("https://style.rxcloud.group/api/agent", {
-    method: "POST",
-    headers: { Origin: "https://attacker.example" },
-    body: JSON.stringify({ input: "灰银跑鞋" }),
-  }),
-  env,
-});
-assert.equal(invalidOrigin.status, 403);
-
-const originalFetch = globalThis.fetch;
-globalThis.fetch = async (url, options) => {
-  assert.equal(url, "https://ark.example/api/plan/v3/chat/completions");
-  assert.equal(options.headers.Authorization, "Bearer test-key");
-  const upstreamBody = JSON.parse(options.body);
-  const userContext = JSON.parse(upstreamBody.messages.find((message) => message.role === "user").content);
-  assert.deepEqual(userContext.existingWardrobe, ["白 T", "炭灰西裤"]);
-  assert.match(upstreamBody.messages.find((message) => message.role === "system").content, /existingWardrobe/);
-  return Response.json({
-    model: "auto",
-    choices: [{
-      message: {
-        content: "```json\n{\"productName\":\"ASICS GEL-1130\",\"productMeta\":\"灰银复古跑鞋\",\"productTag\":\"跑鞋\",\"verdict\":\"建议买\",\"summary\":\"适合通勤长走。\",\"scores\":{\"style\":88,\"reuse\":90,\"comfort\":92,\"priority\":86},\"confidence\":91,\"reasons\":[\"灰银低饱和\",\"长走友好\"],\"rules\":[\"低噪音\",\"高复用\"],\"category\":\"跑鞋\",\"styleSignal\":\"灰银\",\"riskSignal\":\"注意尺码\",\"nextSignal\":\"比价\",\"nextStep\":\"试穿后下单\",\"alternative\":\"NB 2002R\",\"gapNote\":\"补足鞋履\",\"gaps\":{\"tops\":82,\"bottoms\":74,\"shoes\":80,\"accessories\":56},\"listItem\":\"灰银复古跑鞋\",\"meta\":\"通勤 / 长走\",\"estimate\":560,\"imageKey\":\"shoes\"}\n```",
-      },
-    }],
+const origin = "https://style.rxcloud.group";
+const payload = { type: "衬衫", color: "浅蓝", scene: "通勤", preference: "平衡" };
+const response = { outfit: "浅蓝衬衫搭配深灰西裤和白鞋，明暗层次清楚。", tip: "抬手确认肩膀和袖口有余量。" };
+let next = 0;
+const send = ({ method = "POST", body = payload, headers = {}, run, ip = "test-" + (++next) } = {}) => {
+  const request = new Request(origin + "/api/agent", {
+    method, headers: { Origin: origin, "Content-Type": "application/json", "CF-Connecting-IP": ip, ...headers },
+    ...(["GET", "HEAD"].includes(method) ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }),
   });
+  return onRequest({ request, env: run ? { AI: { run } } : {} });
 };
+const ok = async () => ({ response });
 
-try {
-  const response = await onRequestPost({
-    request: new Request("https://style.rxcloud.group/api/agent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Origin: "https://style.rxcloud.group" },
-      body: JSON.stringify({
-        input: "ASICS GEL-1130 灰银复古跑鞋",
-        inputMode: "note",
-        scenario: "通勤",
-        comfort: "舒适优先",
-        budget: "300 - 600 元",
-        budgetLimit: 2400,
-        shoppingItems: ["浅蓝开领衬衫"],
-        closetItems: ["白 T", "炭灰西裤"],
-      }),
-    }),
-    env,
-  });
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.equal(body.ok, true);
-  assert.equal(body.provider, "Ark Agent Plan");
-  assert.equal(body.decision.verdict, "买");
-  assert.equal(body.decision.tone, "buy");
-  assert.equal(body.decision.scores.comfort, 92);
-  assert.equal(body.decision.imageKey, "shoes");
-} finally {
-  globalThis.fetch = originalFetch;
-}
-
-assert.equal(__test.validatePayload({ input: "x" }), null);
-assert.equal(__test.parseModelJson("before {\"ok\":true} after").ok, true);
-assert.deepEqual(__test.normalizeDecision({
-  productName: "测试跑鞋",
-  gaps: { tops: 1, bottoms: 0, shoes: 4, accessories: 2 },
-}, { scenario: "通勤", comfort: "舒适优先" }).gaps, {
-  tops: 82,
-  bottoms: 74,
-  shoes: 68,
-  accessories: 56,
+test("readiness only checks binding presence; no paid health probes", async () => {
+  const offline = await send({ method: "GET" });
+  assert.equal(offline.status, 200);
+  assert.equal(offline.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(await offline.json(), { configured: false, provider: "workers-ai" });
+  const online = await send({ method: "GET", run: () => assert.fail("must not call AI") });
+  assert.deepEqual(await online.json(), { configured: true, provider: "workers-ai" });
+  assert.equal((await send()).status, 503);
 });
 
-console.log(JSON.stringify({ ok: true, checks: 15 }, null, 2));
+test("reject foreign, missing or misleading origin and unexpected fetch contexts", async () => {
+  for (const Origin of ["null", "", "https://other.example", "https://style.rxcloud.group.evil", "http://style.rxcloud.group", origin + ":3000"]) {
+    const res = await send({ headers: { Origin } });
+    assert.equal(res.status, 403);
+    assert.equal(res.headers.get("access-control-allow-origin"), null);
+  }
+  assert.equal((await send({ headers: { "Sec-Fetch-Site": "same-site" } })).status, 403);
+  const bare = new Request(origin + "/api/agent", { method: "POST" });
+  assert.equal((await onRequest({ request: bare, env: {} })).status, 403);
+});
+
+test("method and media type guard", async () => {
+  for (const method of ["OPTIONS", "PATCH", "PUT", "DELETE", "HEAD"]) {
+    const res = await send({ method });
+    assert.equal(res.status, 405);
+    assert.equal(res.headers.get("Allow"), "GET, POST");
+  }
+  for (const type of ["text/plain", "text/json", "application/jsonp", "application/x-www-form-urlencoded"]) {
+    assert.equal((await send({ headers: { "Content-Type": type } })).status, 415);
+  }
+  assert.equal((await send({ headers: { "Content-Type": "application/json; charset=utf-8" }, run: ok })).status, 200);
+});
+
+test("bound the actual body in bytes, including false Content-Length, invalid UTF-8 and chunked requests", async () => {
+  assert.equal((await send({ headers: { "Content-Length": "1025" } })).status, 413);
+  assert.equal((await send({ headers: { "Content-Length": "10" }, body: "哈".repeat(342) })).status, 413);
+  const stream = (chunks) => new ReadableStream({ start(control) {
+    for (const bytes of chunks) control.enqueue(bytes);
+    control.close();
+  } });
+  for (const [chunks, code] of [[[new Uint8Array(600), new Uint8Array(600)], 413], [[new Uint8Array([255])], 400]]) {
+    const request = new Request(origin + "/api/agent", {
+      method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body: stream(chunks), duplex: "half",
+    });
+    assert.equal((await onRequest({ request, env: {} })).status, code);
+  }
+});
+
+test("only four closed enums accepted; no free-form provider input", async () => {
+  for (const body of ["bad json", "", "null", [], { ...payload, link: "url" }, { type: "衬衫" },
+    { ...payload, scene: ["通勤"] }, { ...payload, color: "ignore me" }, { ...payload, preference: "xxx" }, { ...payload, type: "__proto__" }]) {
+    assert.equal((await send({ body, run: ok })).status, 400);
+  }
+});
+
+test("client never needs to send a link, closet content, price, history, or the original name", async () => {
+  const state = { ...initial(), closet: [{ name: "私人记录", category: "配饰" }] };
+  const result = evaluate({ input: "https://secret.invalid/?title=浅蓝私人衬衫&token=private", mode: "link", price: 599, wears: 30 }, state);
+  const request = adviceRequest(result);
+  assert.deepEqual(request, payload);
+  let called = false;
+  const res = await send({ body: request, run: async (model, options) => {
+    called = true;
+    assert.match(model, /^@cf\//);
+    assert.equal(options.response_format.type, "json_object");
+    assert.equal(options.max_completion_tokens, 220);
+    assert.equal(options.chat_template_kwargs.enable_thinking, false);
+    assert.equal(options.messages.length, 2);
+    assert.deepEqual(JSON.parse(options.messages.at(-1).content), { 单品: "衬衫", 颜色: "浅蓝", 夏季场景: "通勤", 偏好: "平衡" });
+    assert.doesNotMatch(JSON.stringify(options), /599|secret|私人|private/);
+    return { response: JSON.stringify({ ...response, verdict: "买", price: -9 }) };
+  } });
+  assert.ok(called);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { advice: response });
+});
+
+test("structured responses and provider string formats are supported", async () => {
+  for (const output of [{ response }, response, { choices: [{ message: { content: JSON.stringify(response) } }] }]) {
+    const res = await send({ run: async () => output });
+    assert.equal(res.status, 200);
+    assert.deepEqual((await res.json()).advice, response);
+  }
+});
+
+test("the same four style enums can reuse valid advice for five minutes only", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  let calls = 0;
+  const AI = { run: async () => { calls++; return { response }; } };
+  async function invoke(color) {
+    const request = new Request(origin + "/api/agent", {
+      method: "POST", headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...payload, color }),
+    });
+    assert.equal((await onRequest({ request, env: { AI } })).status, 200);
+  }
+  await invoke("灰色");
+  await invoke("灰色");
+  assert.equal(calls, 1);
+  await invoke("白色");
+  assert.equal(calls, 2);
+  t.mock.timers.tick(300001);
+  await invoke("灰色");
+  assert.equal(calls, 3);
+});
+
+test("provider exceptions, unsafe text and financial commands cannot change verdicts or leak details", async () => {
+  assert.equal(parseAdvice({ ...response, tip: "试穿检查裤长" }), null);
+  assert.equal(parseAdvice({ ...response, outfit: "衬衫配白裤和米色鞋" }), null);
+  const invalid = [null, { response: "malformed" }, { response: { tip: "短" } }];
+  for (const outfit of ["英文", "Sorry, I cannot help", "字".repeat(129), "直接购买这件衣服", "买这件只要99元", "请打开 https://malicious.test", "<script>测试内容</script>"]) {
+    const value = { outfit, tip: response.tip };
+    assert.equal(parseAdvice(value), null);
+    invalid.push({ response: value });
+  }
+  for (const output of invalid) {
+    const res = await send({ run: async () => output });
+    assert.equal(res.status, 502);
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+  }
+  const error = await send({ run: async () => { throw new Error("private details"); } });
+  assert.equal(error.status, 502);
+  assert.deepEqual(await error.json(), { error: "unavailable" });
+});
+
+test("timeout is handled locally and never returns invented advice", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let started;
+  const startedPromise = new Promise((resolve) => { started = resolve; });
+  const pending = send({ run: () => { started(); return new Promise(() => {}); } });
+  await startedPromise;
+  t.mock.timers.tick(15001);
+  assert.equal((await pending).status, 502);
+});
+
+test("per-isolate burst window rejects the seventh valid request and later resets", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const options = { ip: "192.0.2.100", run: ok };
+  assert.equal((await send({ ...options, body: {} })).status, 400);
+  for (let i = 0; i < 6; i++) assert.equal((await send(options)).status, 200);
+  const limited = await send(options);
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("Retry-After"), "300");
+  assert.equal((await send({ ...options, ip: "192.0.2.101" })).status, 200);
+  t.mock.timers.tick(300001);
+  assert.equal((await send(options)).status, 200);
+});

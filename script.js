@@ -1,811 +1,510 @@
+import { catalog, categories, essentials, looks, scenes, shoes } from "./catalog.js";
+import { budgetPlan, evaluate, limits, parseProduct, scenarioPlan, summary } from "./decision-core.js";
+import { adviceRequest, parseAdvice } from "./advice.js";
+import { backupJson, initial, parseBackup, putItem, readState, remember, storageKey, transfer, writeState } from "./wardrobe.js";
 import {
-  baselineList,
-  buildDecisionText as buildDecisionTextCore,
-  calculateBudgetPlan,
-  calculateClosetGaps,
-  createClosetItem,
-  createDecisionRecord,
-  createInitialState,
-  createShoppingListForScenario,
-  getAdjustedScores as adjustProfileScores,
-  getConfidence as getProfileConfidence,
-  legacyStorageKey,
-  profileContext,
-  profiles,
-  pushDecisionHistory,
-  resolveProfile,
-  sampleInputs,
-  sanitizeClosetItems,
-  sanitizeDecisionHistory,
-  sanitizeShoppingItems,
-  shoppingCatalog,
-  storageKey,
-} from "./decision-core.js";
+  $, adviceView, catalogView, closetView, compareView, detailsView, drawChoices, drawDecision, drawLooks, drawSamples,
+  guideView, historyView, html, icon, listView, lookView, money, photo, planView, render,
+} from "./views.js";
 
-const state = createInitialState();
-
-const query = (selector) => document.querySelector(selector);
-const queryAll = (selector, root = document) => Array.from(root.querySelectorAll(selector));
-
-const getSelected = (group) => {
-  const selected = query(`[data-choice-group="${group}"] .is-selected`);
-  return selected?.dataset.value || "";
-};
-
-const setSelected = (groupName, value) => {
-  const group = query(`[data-choice-group="${groupName}"]`);
-  if (!group) return;
-  queryAll("button", group).forEach((button) => {
-    const isSelected = button.dataset.value === value;
-    button.classList.toggle("is-selected", isSelected);
-    button.setAttribute("aria-pressed", String(isSelected));
-  });
-};
-
-const copyText = async (text) => {
-  if (navigator.clipboard?.writeText && window.isSecureContext) {
-    await navigator.clipboard.writeText(text);
-    return "已复制";
-  }
-
-  const textarea = document.createElement("textarea");
-  textarea.value = text;
-  textarea.setAttribute("readonly", "");
-  textarea.style.position = "fixed";
-  textarea.style.left = "-9999px";
-  document.body.append(textarea);
-  textarea.select();
-  document.execCommand("copy");
-  textarea.remove();
-  return "已选中";
-};
-
-const getAdjustedScores = (profileKey, profile) => {
-  return adjustProfileScores(profileKey, profile, {
-    scenario: state.scenario,
-    comfort: state.comfort,
-    budget: query("[data-budget]")?.value,
-  });
-};
-
-const getConfidence = (profileKey) => getProfileConfidence(profileKey, state.scenario);
-
-const setVerdictTone = (tone) => {
-  const verdict = query("[data-verdict]");
-  verdict.classList.remove("verdict--buy", "verdict--hold", "verdict--skip");
-  verdict.classList.add(`verdict--${tone}`);
-};
-
-const setScores = (scores) => {
-  Object.entries(scores).forEach(([key, value]) => {
-    const meter = query(`[data-score="${key}"]`);
-    const label = query(`[data-score-label="${key}"]`);
-    if (meter) meter.value = value;
-    if (label) label.textContent = value;
-  });
-};
-
-const renderReasons = (reasons) => {
-  const list = query("[data-reasons]");
-  list.replaceChildren(
-    ...reasons.map((reason) => {
-      const item = document.createElement("li");
-      item.textContent = reason;
-      return item;
-    })
-  );
-};
-
-const renderRuleChips = (rules) => {
-  const container = query("[data-rule-chips]");
-  container.replaceChildren(
-    ...rules.map((rule) => {
-      const chip = document.createElement("span");
-      chip.textContent = rule;
-      return chip;
-    })
-  );
-};
-
-const renderSignals = (profile) => {
-  const values = {
-    category: profile.category,
-    style: profile.styleSignal,
-    risk: profile.riskSignal,
-    next: profile.nextSignal,
-  };
-  Object.entries(values).forEach(([key, value]) => {
-    const node = query(`[data-signal="${key}"]`);
-    if (node) node.textContent = value;
-  });
-};
-
-const renderDecisionMeta = (profileKey, confidenceOverride = null, feedbackOverride = "") => {
-  const confidence = confidenceOverride ?? getConfidence(profileKey);
-  const meter = query("[data-confidence-meter]");
-  const label = query("[data-confidence]");
-  const feedback = query("[data-input-feedback]");
-  const context = profileContext[profileKey] || profileContext.default;
-  if (meter) meter.value = confidence;
-  if (label) label.textContent = `${confidence}%`;
-  if (feedback) {
-    feedback.textContent = feedbackOverride || (state.inputMode === "link" && profileKey === "default"
-      ? "链接中未识别到商品信息，请补充商品标题、颜色、版型或材质。"
-      : context.feedback);
-    feedback.classList.toggle("is-warning", profileKey === "default");
-  }
-};
-
-const updateProductImage = (profile) => {
-  const image = query(".product-preview img");
-  const lower = `${profile.productName} ${profile.productMeta}`.toLowerCase();
-  const imageKey = profile.imageKey || (/衬衫|polo|上衣/.test(lower)
-    ? "tops"
-    : /裤|下装/.test(lower)
-      ? "bottoms"
-      : /配饰|戒|包|帽|袜/.test(lower)
-        ? "accessories"
-        : /避坑|风险/.test(lower)
-          ? "avoid"
-          : "shoes");
-  if (imageKey === "tops") {
-    image.src = "assets/optimized/tops-buy-types-720.jpg";
-    image.width = 720;
-    image.height = 538;
-    image.alt = "上衣类型参考";
-  } else if (imageKey === "bottoms") {
-    image.src = "assets/optimized/bottoms-buy-types-720.jpg";
-    image.width = 720;
-    image.height = 538;
-    image.alt = "下装类型参考";
-  } else if (imageKey === "accessories") {
-    image.src = "assets/optimized/accessories-buy-types-720.jpg";
-    image.width = 720;
-    image.height = 538;
-    image.alt = "配饰类型参考";
-  } else if (imageKey === "avoid") {
-    image.src = "assets/optimized/avoid-types-720.jpg";
-    image.width = 720;
-    image.height = 538;
-    image.alt = "避坑单品类型参考";
-  } else {
-    image.src = "assets/optimized/silver-running-shoe-820.jpg";
-    image.width = 820;
-    image.height = 615;
-    image.alt = "灰银复古科技跑鞋单品图";
-  }
-};
-
-const updateFlow = (mode) => {
-  const steps = queryAll(".flow-step");
-  const activeIndex = mode === "budget" ? 3 : mode === "outfit" ? 2 : 1;
-  steps.forEach((step, index) => {
-    step.classList.toggle("is-done", index < activeIndex);
-    step.classList.toggle("is-active", index === activeIndex);
-  });
-};
-
-const renderClosetGaps = (profile) => {
-  const gaps = calculateClosetGaps(profile, state.closetItems);
-  Object.entries(gaps).forEach(([key, value]) => {
-    const meter = query(`[data-gap-meter="${key}"]`);
-    const label = query(`[data-gap-label="${key}"]`);
-    if (meter) meter.value = value;
-    if (label) label.textContent = `${value}%`;
-  });
-  const note = query("[data-gap-note]");
-  if (note) {
-    const memory = state.closetItems.length ? `已记录 ${state.closetItems.length} 件衣橱约束。` : "尚未记录个人单品。";
-    note.textContent = `${memory}${profile.gapNote}`;
-  }
-};
-
-const syncClosetAction = (profile = getActiveProfile()) => {
-  const button = query('[data-action="add-closet-item"]');
-  if (!button) return;
-  const entry = createClosetItem(profile);
-  const exists = entry && state.closetItems.some((item) => item.name === entry.name);
-  button.disabled = !entry || exists;
-  button.textContent = !entry ? "不可记录" : exists ? "已在衣橱" : "记录当前单品";
-};
-
-const renderClosetItems = () => {
-  const list = query("[data-closet-items]");
-  const empty = query("[data-closet-empty]");
-  const count = query("[data-closet-count]");
-  if (count) count.textContent = `${state.closetItems.length} 件`;
-  if (empty) empty.hidden = state.closetItems.length > 0;
-  if (!list) return;
-  list.replaceChildren(...state.closetItems.map((entry) => {
-    const item = document.createElement("li");
-    const body = document.createElement("div");
-    const name = document.createElement("strong");
-    const meta = document.createElement("small");
-    const category = document.createElement("span");
-    const remove = document.createElement("button");
-    name.textContent = entry.name;
-    meta.textContent = entry.meta;
-    category.textContent = entry.category;
-    remove.type = "button";
-    remove.className = "closet-remove";
-    remove.dataset.removeCloset = entry.name;
-    remove.setAttribute("aria-label", `从衣橱移除${entry.name}`);
-    remove.title = "移除";
-    remove.textContent = "×";
-    body.append(name, meta);
-    item.append(body, category, remove);
-    return item;
-  }));
-  syncClosetAction();
-};
-
-const removeClosetItem = (name) => {
-  state.closetItems = state.closetItems.filter((item) => item.name !== name);
-  query("[data-action-status]").textContent = `已从衣橱移除${name}。`;
-  renderClosetItems();
-  renderClosetGaps(getActiveProfile());
-  saveState();
-};
-
-const renderBudgetSummary = () => {
-  const plan = calculateBudgetPlan(state.shoppingItems, state.budgetLimit);
-  const topNames = plan.topNames.join("、");
-  const totalNode = query("[data-budget-total]");
-  const meter = query("[data-budget-meter]");
-  const note = query("[data-budget-note]");
-  const panel = query(".budget-panel");
-  if (totalNode) totalNode.textContent = plan.total > 0 ? `约 ${plan.total.toLocaleString("zh-CN")} 元` : "暂不计入预算";
-  if (meter) {
-    meter.max = plan.limit;
-    meter.value = Math.min(plan.limit, plan.total);
-  }
-  panel?.classList.toggle("is-over-budget", plan.isOverBudget);
-  if (note) {
-    if (plan.isOverBudget) {
-      note.textContent = `超出预算 ${plan.overage.toLocaleString("zh-CN")} 元。先保留 ${topNames || "前 2 件"}，其余顺延。`;
-    } else if (plan.total > 0) {
-      note.textContent = `先买 ${topNames || "前 2 件"}，当前高优先级 ${plan.highCount} 件，还可用 ${plan.remaining.toLocaleString("zh-CN")} 元。`;
-    } else {
-      note.textContent = "当前没有占用预算的单品，可从场景清单重新生成。";
-    }
-  }
-};
-
-const renderShoppingList = () => {
-  const list = query("[data-shopping-list]");
-  list.replaceChildren(
-    ...state.shoppingItems.map((entry, index) => {
-      const item = document.createElement("li");
-      const rank = document.createElement("span");
-      const body = document.createElement("div");
-      const name = document.createElement("strong");
-      const meta = document.createElement("small");
-      const priority = document.createElement("em");
-      const remove = document.createElement("button");
-      rank.className = "list-rank";
-      rank.textContent = String(index + 1);
-      name.textContent = entry.name;
-      meta.textContent = entry.meta;
-      priority.textContent = entry.priority;
-      remove.className = "list-remove";
-      remove.type = "button";
-      remove.dataset.removeItem = entry.name;
-      remove.setAttribute("aria-label", `从购物清单移除${entry.name}`);
-      remove.title = "移除";
-      remove.textContent = "×";
-      body.append(name, meta);
-      item.append(rank, body, priority, remove);
-      return item;
-    })
-  );
-  renderBudgetSummary();
-};
-
-const removeShoppingItem = (name) => {
-  state.shoppingItems = state.shoppingItems.filter((item) => item.name !== name);
-  query("[data-list-state]").textContent = `已移除${name}`;
-  renderShoppingList();
-  saveState();
-};
-
-const saveState = () => {
+let state;
+function loadState() {
   try {
-    const payload = {
-      input: query("[data-product-input]")?.value || "",
-      budget: query("[data-budget]")?.value || "",
-      inputMode: state.inputMode,
-      budgetLimit: state.budgetLimit,
-      scenario: state.scenario,
-      comfort: state.comfort,
-      shoppingItems: state.shoppingItems,
-      closetItems: state.closetItems,
-      decisionHistory: state.decisionHistory,
-    };
-    localStorage.setItem(storageKey, JSON.stringify(payload));
+    return readState(localStorage);
   } catch {
-    // Local storage can be blocked in privacy modes; the app still works as a stateless demo.
+    $("#storage-warning").hidden = false;
+    return initial();
   }
-};
+}
+state = loadState();
+const sheet = $("#sheet");
+const input = $("#product");
+const price = $("#price");
+const wears = $("#wears");
+let mode = "note";
+let example = false;
+let lookFilter = "全部", closetFilter = "全部", starred = false;
+let result;
+let planScene, planKeys, editing, confirmAction;
+let noteDraft = "", linkDraft = "";
+let advice = null, activeRequest = null, toastTimer;
+const adviceCache = new Map();
+const sections = ["desk", "looks", "closet", "list", "guide"];
+const page = () => sections.includes(location.hash.slice(1)) ? location.hash.slice(1) : "desk";
+const draft = () => ({ input: input.value, price: price.value, wears: wears.value, mode, scene: state.scene, preference: state.preference });
 
-const setAgentProvider = (source, label) => {
-  state.agentSource = source;
-  const badge = query("[data-agent-provider]");
-  if (!badge) return;
-  badge.textContent = label;
-  badge.classList.toggle("is-online", source === "ark");
-  badge.classList.toggle("is-loading", source === "loading");
-};
+function toast(text) {
+  clearTimeout(toastTimer);
+  const message = $("#toast");
+  (sheet.open ? sheet : document.body).append(message);
+  message.textContent = text;
+  message.hidden = false;
+  toastTimer = setTimeout(() => { message.hidden = true; }, 2800);
+}
+function cancelAdvice() {
+  activeRequest?.abort();
+  activeRequest = null;
+}
+function close() {
+  cancelAdvice();
+  if (sheet.open) sheet.close();
+  sheet.className = "";
+  $("#sheet-content").replaceChildren();
+  confirmAction = null;
+  $("#toast").hidden = true;
+}
+function show(title, body, style = "") {
+  cancelAdvice();
+  sheet.className = style;
+  $("#dialog-heading").textContent = title;
+  render("#sheet-content", body);
+  if (!sheet.open) sheet.showModal();
+  sheet.scrollTop = 0;
+}
+function confirmChange(title, text, action, label = "确认删除") {
+  confirmAction = action;
+  show(title, html`<p>${text}</p><div class="confirm-actions"><button class="secondary" data-action="close">取消</button>
+    <button class="primary destructive" data-action="confirm">${label}</button></div>`);
+}
 
-const setAgentLoading = (isLoading) => {
-  state.agentLoading = isLoading;
-  const form = query("[data-agent-form]");
-  const button = query("[data-agent-submit]");
-  const label = query("[data-submit-label]");
-  form?.setAttribute("aria-busy", String(isLoading));
-  if (button) {
-    button.disabled = isLoading;
-    button.classList.toggle("is-loading", isLoading);
+function persist() {
+  try {
+    writeState(localStorage, state);
+    $("#storage-warning").hidden = true;
+  } catch {
+    $("#storage-warning").hidden = false;
   }
-  if (label) label.textContent = isLoading ? "Ark 分析中" : "开始判断";
-  if (isLoading) setAgentProvider("loading", "Ark 分析中");
-};
-
-const getActiveProfile = () => state.agentProfile || profiles[state.lastProfileKey] || profiles.default;
-
-const renderProfile = (profile, { profileKey = "default", confidence = null, feedback = "" } = {}) => {
-  const budget = query("[data-budget]").value;
-  query("[data-product-name]").textContent = profile.productName;
-  query("[data-product-meta]").textContent = profile.productMeta;
-  query("[data-product-tag]").textContent = profile.productTag;
-  query("[data-product-price]").textContent = budget;
-  query("[data-product-scene]").textContent = `${state.scenario} / ${state.comfort}`;
-  query("[data-verdict]").textContent = profile.verdict;
-  query("[data-verdict-summary]").textContent = profile.summary;
-  query("[data-next-step]").textContent = profile.nextStep;
-  query("[data-alternative]").textContent = profile.alternative;
-
-  setVerdictTone(profile.tone);
-  setScores(profile.scores);
-  renderReasons(profile.reasons);
-  renderRuleChips(profile.rules);
-  renderSignals(profile);
-  renderDecisionMeta(profileKey, confidence, feedback);
-  updateProductImage(profile);
-  renderClosetGaps(profile);
-  syncClosetAction(profile);
-  updateFlow("judged");
-};
-
-const evaluateProduct = ({ persist = true } = {}) => {
-  state.scenario = getSelected("scenario");
-  state.comfort = getSelected("comfort");
-  const input = query("[data-product-input]").value;
-  const [profileKey, profile] = resolveProfile(input);
-  state.lastProfileKey = profileKey;
-  state.agentProfile = null;
-  state.agentConfidence = null;
-  const localProfile = { ...profile, scores: getAdjustedScores(profileKey, profile) };
-  renderProfile(localProfile, { profileKey });
-  setAgentProvider("local", "本地规则");
-  if (persist) saveState();
-  return localProfile;
-};
-
-const renderDecisionHistory = () => {
-  const list = query("[data-decision-history]");
-  const empty = query("[data-history-empty]");
-  const clear = query('[data-action="clear-history"]');
-  if (empty) empty.hidden = state.decisionHistory.length > 0;
-  if (clear) clear.hidden = state.decisionHistory.length === 0;
-  if (!list) return;
-  list.replaceChildren(...state.decisionHistory.map((record) => {
-    const button = document.createElement("button");
-    const name = document.createElement("strong");
-    const meta = document.createElement("span");
-    const source = record.source === "ark" ? "Ark" : "本地";
-    button.type = "button";
-    button.className = "history-item";
-    button.dataset.historyId = record.id;
-    name.textContent = record.profile.productName;
-    meta.textContent = `${record.profile.verdict} · ${record.scenario} · ${source}`;
-    button.append(name, meta);
-    return button;
-  }));
-};
-
-const rememberDecision = (profile, source) => {
-  const confidence = source === "ark" ? state.agentConfidence : getConfidence(state.lastProfileKey);
-  const record = createDecisionRecord({
-    profile,
-    input: query("[data-product-input]").value,
-    inputMode: state.inputMode,
-    scenario: state.scenario,
-    comfort: state.comfort,
-    budget: query("[data-budget]").value,
-    source,
-    confidence,
+}
+function budgetHeader() {
+  const { remaining } = budgetPlan(state);
+  $("#budget-value").textContent = money(Math.abs(remaining));
+  $("#budget-label").textContent = remaining < 0 ? "本季已超" : "本季可用";
+  $(".budget").classList.toggle("negative", remaining < 0);
+  $("#list-count").hidden = state.list.length === 0;
+  $("#list-count").textContent = String(state.list.length);
+}
+function updateDecision() {
+  cancelAdvice();
+  result = evaluate(draft(), state);
+  advice = result.ready ? adviceCache.get(JSON.stringify(adviceRequest(result))) || null : null;
+  drawDecision(result, state, example);
+}
+function paint(navigate = false) {
+  const current = page();
+  const workspace = current === "desk" || current === "looks";
+  document.querySelectorAll("nav a").forEach((anchor) => {
+    if (anchor.hash === "#" + current) anchor.setAttribute("aria-current", "page");
+    else anchor.removeAttribute("aria-current");
   });
-  state.decisionHistory = pushDecisionHistory(state.decisionHistory, record);
-  renderDecisionHistory();
-  saveState();
-};
-
-const applyDecisionRecord = (recordId) => {
-  const record = state.decisionHistory.find((item) => item.id === recordId);
-  if (!record) return;
-  setInputMode(record.inputMode || "note");
-  query("[data-product-input]").value = record.input;
-  query("[data-budget]").value = record.budget;
-  setSelected("scenario", record.scenario);
-  setSelected("comfort", record.comfort);
-  state.scenario = record.scenario;
-  state.comfort = record.comfort;
-  state.agentProfile = record.profile;
-  state.agentConfidence = record.confidence;
-  state.lastProfileKey = "history";
-  renderProfile(record.profile, {
-    profileKey: "history",
-    confidence: record.confidence,
-    feedback: "已从本地历史载入，可调整条件后重新判断。",
-  });
-  setAgentProvider(record.source, record.source === "ark" ? "Ark 历史判断" : "本地历史判断");
-  query("[data-action-status]").textContent = `已载入${record.profile.productName}的历史判断。`;
-  saveState();
-};
-
-const runAgentDecision = async () => {
-  if (state.agentLoading) return;
-  const input = query("[data-product-input]").value.trim();
-  if (input.length < 3) {
-    evaluateProduct();
-    query("[data-action-status]").textContent = "请先填写商品名称、链接或至少 3 个字符的描述。";
-    return;
+  $("#workspace").hidden = !workspace;
+  $("#page").hidden = workspace;
+  budgetHeader();
+  updateDecision();
+  if (workspace) drawLooks(state, lookFilter, starred);
+  else render("#page", current === "list" ? listView(state) : current === "closet" ? closetView(state, closetFilter) : guideView(state));
+  if (navigate) {
+    if (current === "looks") $("#looks").scrollIntoView({ block: "start" });
+    else window.scrollTo(0, 0);
   }
+}
+function navigate(target) {
+  close();
+  if (location.hash !== "#" + target) location.hash = target;
+  else paint(true);
+}
+function commit(message, target) {
+  persist();
+  close();
+  if (target) navigate(target);
+  paint();
+  if (message) toast(message);
+}
+function changeMode(nextMode) {
+  if (mode === "note") noteDraft = input.value;
+  else linkDraft = input.value;
+  mode = nextMode;
+  const link = mode === "link";
+  input.maxLength = link ? 2048 : 120;
+  input.value = link ? linkDraft : noteDraft;
+  input.placeholder = link ? "https://… 或包含标题的商品链接" : "品类、颜色、版型或商品标题";
+  input.setAttribute("aria-label", link ? "商品链接" : "商品描述");
+  $("#link-note").hidden = !link;
+  document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+}
+function populate({ name, price: cost, wears: count, scene, preference }, sample = true) {
+  changeMode("note");
+  input.value = name;
+  noteDraft = name;
+  linkDraft = "";
+  price.value = cost || "";
+  wears.value = count;
+  if (scene) state.scene = scene;
+  if (preference) state.preference = preference;
+  example = sample;
+  drawChoices(draft());
+  updateDecision();
+}
+function sample(key, name) {
+  const item = catalog[key];
+  populate({ ...item, name: name || item.name, scene: item.scenes.includes(state.scene) ? state.scene : item.scenes[0] });
+  persist();
+  navigate("desk");
+}
+function addItem(collection, replacing = null) {
+  const error = putItem(state, collection, result.item, replacing);
+  if (error) return toast(error);
+  remember(state, result);
+  commit(replacing ? "已更新购物清单" : collection === "closet" ? "已记入衣橱，不计本季消费" : "已加入购物清单");
+}
+function editItem(collection, index) {
+  const closet = collection === "closet";
+  const item = state[collection][index];
+  editing = { collection, item };
+  const category = item?.category || (closetFilter === "全部" ? categories[0] : closetFilter);
+  show(item ? "编辑单品" : "录入已有单品", html`
+    <form id="edit-form" class="form">
+      <label>单品名称<input required name="name" maxlength="80" value="${item?.name}" placeholder="例如 浅灰宽松衬衫" autocomplete="off"></label>
+      <label>品类<select name="category">${categories.map((name) => html`<option ${category === name ? "selected" : ""}>${name}</option>`)}</select></label>
+      <label>价格（元）${closet && !item?.purchased ? " · 可选" : ""}<input type="number" name="price" min="1" max="${limits.item}" inputmode="numeric" ${closet && !item?.purchased ? "" : "required"} value="${item?.price}"></label>
+      ${closet ? html`<label>已穿次数<input type="number" required name="count" min="0" max="99999" inputmode="numeric" value="${item?.count || 0}"></label>`
+        : html`<label>预计穿着次数<input type="number" required name="wears" min="1" max="${limits.wears}" inputmode="numeric" value="${item.wears}"></label>`}
+      <p class="hint">${closet && !item?.purchased ? "已有单品不计入本季预算。" : "修改后的金额同步计入本季预算。"}</p>
+      <p id="edit-error" class="negative" role="alert" hidden></p><button type="submit" class="primary wide">保存单品</button>
+    </form>`);
+  $("#edit-form input").focus();
+}
 
-  state.scenario = getSelected("scenario");
-  state.comfort = getSelected("comfort");
-  setAgentLoading(true);
-  query("[data-action-status]").textContent = "正在结合风格、衣橱、场景和预算进行判断。";
+function showBudget() {
+  const { pending, spent } = budgetPlan(state);
+  show("本季预算", html`<form id="budget-form" class="form">
+    <label>预算上限（元）<input type="number" inputmode="numeric" name="limit" min="0" max="${limits.budget}" required value="${state.budget}"></label>
+    <div class="summary-rows"><p>已买 ${money(spent)} · 待买 ${money(pending)}</p><p id="remainder"></p></div>
+    <button type="submit" class="primary wide">保存预算</button></form>`);
+  const field = $("#budget-form input");
+  const change = () => {
+    const remaining = Number(field.value) - pending - spent;
+    $("#remainder").textContent = field.validity.valid ? (remaining < 0 ? "超出 " : "可用 ") + money(Math.abs(remaining)) : "请填写有效的整数金额";
+    $("#remainder").classList.toggle("negative", remaining < 0);
+  };
+  field.addEventListener("input", change);
+  change();
+  field.select();
+}
+
+function showPlan(scene) {
+  planScene = scene;
+  planKeys = essentials[scene];
+  show("按场景补齐", html`<div class="filters plan-scenes">${scenes.map((s) => html`<button data-action="plan-scene" data-choice="${s}" aria-pressed="${scene === s}">${s}</button>`)}</div>
+    ${planView(state, scene, planKeys)}`);
+}
+function fillPlan() {
+  const rows = scenarioPlan(state, planScene, planKeys).filter((row) => row.status === "可补充");
+  const next = { ...state, list: [...state.list] };
+  for (const row of rows) {
+    const error = putItem(next, "list", row.item);
+    if (error) return toast(error);
+  }
+  state.list = next.list;
+  commit(`已补充 ${rows.length} 件候选单品`, "list");
+}
+function showHistory() {
+  show("决策历史", historyView(state));
+}
+function showAdvice(status = advice ? "ready" : "idle") {
+  show("搭配建议", adviceView(result, state, status, advice));
+}
+async function generate() {
+  if (activeRequest || !result.ready) return;
+  remember(state, result);
+  persist();
+  showAdvice("loading");
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 50_000);
+  activeRequest = controller;
+  const body = JSON.stringify(adviceRequest(result));
+  const timer = setTimeout(() => controller.abort(), 20000);
+  let status = "error";
   try {
     const response = await fetch("/api/agent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        input,
-        inputMode: state.inputMode,
-        scenario: state.scenario,
-        comfort: state.comfort,
-        budget: query("[data-budget]").value,
-        budgetLimit: state.budgetLimit,
-        shoppingItems: state.shoppingItems.slice(0, 8).map((item) => item.name),
-        closetItems: state.closetItems.slice(0, 16).map((item) => item.name),
-      }),
-      signal: controller.signal,
+      method: "POST", headers: { "Content-Type": "application/json" }, body, signal: controller.signal,
+      credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
     });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || !result?.decision) throw new Error(result?.code || `HTTP_${response.status}`);
-
-    state.agentProfile = result.decision;
-    state.agentConfidence = result.decision.confidence;
-    state.lastProfileKey = "agent";
-    renderProfile(result.decision, {
-      profileKey: "agent",
-      confidence: result.decision.confidence,
-      feedback: "Ark Agent Plan 已综合商品信息、场景、预算与衣橱缺口。",
-    });
-    setAgentProvider("ark", "Ark Agent Plan 在线");
-    query("[data-action-status]").textContent = "在线判断已完成，可继续加入清单、查看搭配或导出。";
-    rememberDecision(result.decision, "ark");
-  } catch (error) {
-    const localProfile = evaluateProduct();
-    const reason = error?.name === "AbortError" ? "在线判断超时" : "在线判断暂不可用";
-    query("[data-action-status]").textContent = `${reason}，已自动切换到本地规则判断。`;
-    rememberDecision(localProfile, "local");
+    if (response.status === 429) status = "limited";
+    if (response.ok) {
+      const value = parseAdvice((await response.json()).advice);
+      if (activeRequest === controller && value && !controller.signal.aborted) {
+        advice = value;
+        adviceCache.set(body, value);
+        status = "ready";
+      }
+    }
+  } catch {
+    // The local outfit stays available on timeouts, cancellation and network errors.
   } finally {
-    window.clearTimeout(timeout);
-    setAgentLoading(false);
-  }
-};
-
-const addToShoppingList = () => {
-  const profile = getActiveProfile();
-  const candidate = {
-    ...(shoppingCatalog[profile.listItem] || {
-      name: profile.listItem,
-      meta: profile.meta,
-      priority: profile.tone === "buy" ? "高" : "看替代",
-      estimate: profile.estimate,
-    }),
-  };
-  const exists = state.shoppingItems.some((item) => item.name === candidate.name);
-  query("[data-list-state]").textContent = exists ? "已在清单中" : "已加入当前判断单品";
-  if (!exists) {
-    state.shoppingItems = [...state.shoppingItems, candidate];
-    renderShoppingList();
-  }
-  query("[data-action-status]").textContent = exists ? "这件单品已经在购物清单中。" : `已加入${candidate.name}，预算已重新计算。`;
-  updateFlow("budget");
-  saveState();
-};
-
-const cycleFormula = () => {
-  const formulas = queryAll(".formula-line");
-  state.formulaIndex = (state.formulaIndex + 1) % formulas.length;
-  formulas.forEach((formula, index) => {
-    formula.classList.toggle("is-highlighted", index === state.formulaIndex);
-  });
-};
-
-const showOutfits = () => {
-  state.formulaIndex = 0;
-  queryAll(".formula-line").forEach((formula, index) => {
-    formula.classList.toggle("is-highlighted", index === 0);
-  });
-  updateFlow("outfit");
-  query("[data-action-status]").textContent = "已定位到与当前风格主线匹配的搭配公式。";
-  query("#formulas")?.scrollIntoView({ behavior: "smooth", block: "center" });
-};
-
-const generateList = () => {
-  state.scenario = getSelected("scenario");
-  state.shoppingItems = createShoppingListForScenario(state.scenario);
-  query("[data-list-state]").textContent = `已按${state.scenario}场景重新排序`;
-  renderShoppingList();
-  updateFlow("budget");
-  query("[data-action-status]").textContent = `已按${state.scenario}场景生成购物队列。`;
-  saveState();
-};
-
-const restoreRecommendedList = () => {
-  state.shoppingItems = baselineList.map((name) => ({ ...shoppingCatalog[name] }));
-  query("[data-list-state]").textContent = "已恢复基础推荐";
-  renderShoppingList();
-  updateFlow("budget");
-  saveState();
-};
-
-const setInputMode = (mode) => {
-  state.inputMode = mode === "link" ? "link" : "note";
-  queryAll("[data-input-mode]").forEach((button) => {
-    const isSelected = button.dataset.inputMode === state.inputMode;
-    button.classList.toggle("is-selected", isSelected);
-    button.setAttribute("aria-pressed", String(isSelected));
-  });
-  const isLink = state.inputMode === "link";
-  query("[data-input-label]").textContent = isLink ? "商品链接" : "商品描述";
-  query("[data-product-input]").placeholder = isLink
-    ? "粘贴包含商品名称或型号的链接，或在链接后补充标题"
-    : "例如：灰银复古跑鞋，通勤长走，预算 300-600 元";
-};
-
-const resetDemo = () => {
-  const sample = sampleInputs.shoe;
-  setInputMode("note");
-  query("[data-product-input]").value = sample.text;
-  query("[data-budget]").value = sample.budget;
-  query("[data-budget-limit]").value = "2400";
-  setSelected("scenario", sample.scenario);
-  setSelected("comfort", sample.comfort);
-  state.scenario = sample.scenario;
-  state.comfort = sample.comfort;
-  state.budgetLimit = 2400;
-  state.shoppingItems = baselineList.map((name) => ({ ...shoppingCatalog[name] }));
-  query("[data-action-status]").textContent = "演示数据已重置。";
-  query("[data-export-output]").hidden = true;
-  renderShoppingList();
-  query("[data-list-state]").textContent = "已按复用率排序";
-  evaluateProduct();
-};
-
-const applySample = (key) => {
-  const sample = sampleInputs[key];
-  if (!sample) return;
-  setInputMode("note");
-  query("[data-product-input]").value = sample.text;
-  query("[data-budget]").value = sample.budget;
-  setSelected("scenario", sample.scenario);
-  setSelected("comfort", sample.comfort);
-  state.scenario = sample.scenario;
-  state.comfort = sample.comfort;
-  evaluateProduct();
-};
-
-const buildDecisionText = () => {
-  const profile = getActiveProfile();
-  const confidence = state.agentConfidence ?? getConfidence(state.lastProfileKey);
-  return buildDecisionTextCore({
-    profile,
-    confidence,
-    scenario: state.scenario,
-    comfort: state.comfort,
-    shoppingItems: state.shoppingItems,
-    budgetLimit: state.budgetLimit,
-  });
-};
-
-const exportDecision = async () => {
-  const status = query("[data-action-status]");
-  const output = query("[data-export-output]");
-  const decisionText = buildDecisionText();
-  if (output) {
-    output.hidden = false;
-    output.textContent = decisionText;
-  }
-  try {
-    const result = await copyText(decisionText);
-    if (status) status.textContent = `${result}：已生成本次购物决策摘要`;
-  } catch {
-    if (status) status.textContent = "已生成决策摘要，可在判断结果下方手动复制。";
-  }
-};
-
-const addClosetItem = () => {
-  const profile = getActiveProfile();
-  const entry = createClosetItem(profile);
-  if (!entry) {
-    query("[data-action-status]").textContent = "当前判断信息不足或属于风险单品，不写入衣橱。";
-    return;
-  }
-  if (state.closetItems.some((item) => item.name === entry.name)) {
-    query("[data-action-status]").textContent = `${entry.name}已在衣橱中。`;
-    return;
-  }
-  state.closetItems = [...state.closetItems, entry];
-  query("[data-action-status]").textContent = `已把${entry.name}记入衣橱约束。`;
-  renderClosetItems();
-  renderClosetGaps(profile);
-  saveState();
-};
-
-const restoreState = () => {
-  try {
-    const raw = localStorage.getItem(storageKey) || localStorage.getItem(legacyStorageKey);
-    const saved = JSON.parse(raw || "null");
-    if (!saved) return false;
-    if (saved.input) query("[data-product-input]").value = saved.input;
-    if (saved.budget) query("[data-budget]").value = saved.budget;
-    setInputMode(saved.inputMode || "note");
-    const savedBudgetLimit = Number(saved.budgetLimit);
-    if ([1200, 1800, 2400, 3000].includes(savedBudgetLimit)) {
-      state.budgetLimit = savedBudgetLimit;
-      query("[data-budget-limit]").value = String(savedBudgetLimit);
+    clearTimeout(timer);
+    if (activeRequest === controller) {
+      activeRequest = null;
+      showAdvice(status);
     }
-    if (saved.scenario) setSelected("scenario", saved.scenario);
-    if (saved.comfort) setSelected("comfort", saved.comfort);
-    state.scenario = saved.scenario || state.scenario;
-    state.comfort = saved.comfort || state.comfort;
-    state.shoppingItems = sanitizeShoppingItems(saved.shoppingItems);
-    state.closetItems = sanitizeClosetItems(saved.closetItems);
-    state.decisionHistory = sanitizeDecisionHistory(saved.decisionHistory);
-    return true;
-  } catch {
-    return false;
   }
-};
+}
 
-const clearDecisionHistory = () => {
-  state.decisionHistory = [];
-  renderDecisionHistory();
-  query("[data-action-status]").textContent = "最近判断已清空，衣橱与购物清单保持不变。";
-  saveState();
-};
-
-query("[data-agent-form]")?.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  await runAgentDecision();
-});
-
-queryAll("[data-choice-group] button").forEach((button) => {
-  button.addEventListener("click", () => {
-    const group = button.closest("[data-choice-group]");
-    queryAll("button", group).forEach((item) => {
-      const isSelected = item === button;
-      item.classList.toggle("is-selected", isSelected);
-      item.setAttribute("aria-pressed", String(isSelected));
-    });
-    evaluateProduct();
-  });
-});
-
-queryAll("[data-input-mode]").forEach((button) => {
-  button.addEventListener("click", () => {
-    setInputMode(button.dataset.inputMode);
-    evaluateProduct();
-  });
-});
-
-queryAll("[data-sample]").forEach((button) => {
-  button.addEventListener("click", () => applySample(button.dataset.sample));
-});
-
-query("[data-budget]")?.addEventListener("change", evaluateProduct);
-query("[data-budget-limit]")?.addEventListener("change", (event) => {
-  state.budgetLimit = Number(event.currentTarget.value) || 2400;
-  renderBudgetSummary();
-  saveState();
-});
-
-query("[data-shopping-list]")?.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-remove-item]");
-  if (button) removeShoppingItem(button.dataset.removeItem);
-});
-
-query("[data-closet-items]")?.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-remove-closet]");
-  if (button) removeClosetItem(button.dataset.removeCloset);
-});
-
-query("[data-decision-history]")?.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-history-id]");
-  if (button) applyDecisionRecord(button.dataset.historyId);
-});
-
-queryAll("[data-action]").forEach((control) => {
-  control.addEventListener("click", () => {
-    const action = control.dataset.action;
-    if (action === "add-to-list") addToShoppingList();
-    if (action === "show-outfits") showOutfits();
-    if (action === "generate-list") generateList();
-    if (action === "restore-list") restoreRecommendedList();
-    if (action === "cycle-formula") cycleFormula();
-    if (action === "reset-demo") resetDemo();
-    if (action === "add-closet-item") addClosetItem();
-    if (action === "export-decision") exportDecision();
-    if (action === "clear-history") clearDecisionHistory();
-  });
-});
-
-queryAll(".term").forEach((button) => {
-  button.addEventListener("click", async () => {
-    const text = button.dataset.copy || "";
-    const status = query(".copy-status");
+function showSummary() {
+  show("导出决策摘要", html`<textarea class="summary" aria-label="决策摘要" readonly rows="12">${summary(result, state, advice)}</textarea>
+    <div class="confirm-actions"><button class="secondary" data-action="copy">${icon("Copy")}复制</button><button class="primary" data-action="download">${icon("Download")}下载文本</button></div>`);
+}
+function download(fileName, content, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([content], { type }));
+  a.download = fileName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function settings() {
+  show("数据与隐私", html`<h3>本机记录</h3><p>衣橱、清单、预算、收藏和决策历史保存在此浏览器中。清理浏览器数据会移除记录。</p>
+    <p>商品链接只在本机解析标题和款式词，不访问商品页。保存决策时只保留提取的文字和试算条件。</p>
+    <h3>在线搭配</h3><p>只有主动生成在线搭配时，才向同站接口和 Cloudflare Workers AI 发送品类、颜色、场景和偏好。未启用第三方统计。模型建议不改动预算或购买判定。</p>
+    <p class="hint">Clean Tech Summer · v0.3.0</p>
+    <input type="file" id="backup-file" aria-label="选择备份文件" accept=".json,application/json" hidden>
+    <div class="confirm-actions"><button class="plain danger" data-action="erase">清除记录</button>
+      <button class="secondary" data-action="import">${icon("Upload")}导入</button>
+      <button class="secondary" data-action="backup">${icon("Download")}导出</button></div>`);
+  $("#backup-file").addEventListener("change", async ({ target }) => {
+    const file = target.files[0];
+    if (!file) return;
+    target.value = "";
+    let imported;
     try {
-      const result = await copyText(text);
-      queryAll(".term").forEach((item) => item.classList.remove("is-copied"));
-      button.classList.add("is-copied");
-      if (status) status.textContent = `${result}：${text}`;
+      if (file.size <= 1_000_000) imported = parseBackup(await file.text());
     } catch {
-      if (status) status.textContent = `已选中：${text}`;
+      // File permission or I/O errors must never clear current data.
     }
-    window.setTimeout(() => button.classList.remove("is-copied"), 1500);
+    if (!target.isConnected) return;
+    if (!imported) return toast("文件无效，请选择本应用导出的 JSON 备份（不超过 1 MB）");
+    confirmChange("导入本机备份",
+      `衣橱 ${imported.closet.length} 件、清单 ${imported.list.length} 件、历史 ${imported.history.length} 条，本季预算 ${money(imported.budget)}。将覆盖此浏览器的现有数据。`, () => {
+        try {
+          writeState(localStorage, imported);
+        } catch {
+          return toast("本机存储不可用，未替换当前数据");
+        }
+        state = imported;
+        adviceCache.clear();
+        starred = false; closetFilter = lookFilter = "全部";
+        populate(catalog.shirt);
+        commit("已恢复本机备份", "closet");
+      }, "确认覆盖");
   });
-});
+}
 
-queryAll(".side-nav a").forEach((link) => {
-  link.addEventListener("click", () => {
-    queryAll(".side-nav a").forEach((item) => {
-      item.classList.remove("is-active");
-      item.removeAttribute("aria-current");
+const actions = {
+  close, history: showHistory, settings, budget: showBudget,
+  jump: () => {
+    $(".result").focus({ preventScroll: true });
+    $(".result").scrollIntoView({ block: "start" });
+  },
+  desk: () => navigate("desk"), closet: () => navigate("closet"), list: () => navigate("list"),
+  reset: () => {
+    populate({ ...catalog.shirt, scene: scenes[0], preference: initial().preference });
+    persist();
+    toast("已重置单品和偏好");
+  },
+  clear: () => {
+    input.value = ""; price.value = ""; example = false; updateDecision(); input.focus();
+  },
+  sample: ({ key }) => sample(key),
+  shoe: ({ index }) => sample("runner", shoes[index][0] + " 灰银跑鞋"),
+  catalog: () => show("本季单品", catalogView()),
+  details: () => show("决策依据", detailsView(result, state)),
+  zoom: () => show(example ? result.item.name : "同类款式参考", html`<div class="zoom">${photo(result.product.key, result.item.category)}</div>`, "large"),
+  film: () => show("Clean Tech Summer", html`<video aria-label="浅蓝开领衬衫、深色短裤和灰银鞋的夏季搭配短片" controls muted playsinline preload="metadata"
+    poster="/assets/optimized/clean-tech-summer-agent-hero-1600.jpg" src="/assets/optimized/clean-tech-summer-agent-promo-720.mp4"></video>`, "large"),
+  favorites: () => {
+    starred = !starred;
+    drawLooks(state, lookFilter, starred);
+  },
+  "all-looks": () => {
+    starred = false; lookFilter = "全部"; drawLooks(state, lookFilter, starred);
+  },
+  favorite: ({ index }) => {
+    const id = Number(index);
+    if (state.savedLooks.includes(id)) state.savedLooks = state.savedLooks.filter((n) => n !== id);
+    else state.savedLooks.push(id);
+    persist();
+    drawLooks(state, lookFilter, starred);
+    $('[data-action="favorite"][data-index="' + id + '"]')?.focus({ preventScroll: true });
+  },
+  look: ({ index }) => {
+    const look = looks[index];
+    planScene = look.scenes[0];
+    planKeys = look.items;
+    show(look.title, lookView(Number(index), state), "large");
+  },
+  add: () => addItem("list"), own: () => addItem("closet"),
+  compare: () => show("清单对比", compareView(result, state)),
+  replace: () => addItem("list", result.pending || result.alternativeInList),
+  advice: () => showAdvice(), generate,
+  save: () => { remember(state, result); persist(); toast("已保存到决策历史"); },
+  share: showSummary,
+  copy: async () => {
+    try {
+      await navigator.clipboard.writeText($(".summary").value);
+      toast("已复制摘要");
+    } catch {
+      $(".summary")?.select();
+      toast("未获剪贴板权限，已选中文本");
+    }
+  },
+  download: () => download("summer-decision.txt", $(".summary").value, "text/plain;charset=utf-8"),
+  import: () => $("#backup-file").click(),
+  backup: () => download("summer-wardrobe.json", backupJson(state), "application/json"),
+  erase: () => confirmChange("清除本机记录", "衣橱、清单、历史、偏好和收藏都会删除，预算将恢复默认值。", () => {
+    state = initial();
+    adviceCache.clear();
+    starred = false; closetFilter = lookFilter = "全部";
+    populate(catalog.shirt);
+    commit("已清除本机记录", "desk");
+  }, "清除全部"),
+  recall: ({ index }) => {
+    const row = state.history[index];
+    populate({ ...row, name: row.input }, false);
+    commit("已按当前衣橱和预算重评", "desk");
+  },
+  feedback: ({ index, id }) => {
+    const row = state.history[index];
+    row.feedback = row.feedback === id ? null : id;
+    persist();
+    const scroll = sheet.scrollTop;
+    showHistory();
+    sheet.scrollTop = scroll;
+    $('[data-action="feedback"][data-index="' + index + '"][data-id="' + id + '"]').focus({ preventScroll: true });
+  },
+  "clear-history": () => confirmChange("清空决策历史", "已保存的决策和反馈都将删除。", () => {
+    state.history = [];
+    commit("已清空决策历史");
+  }),
+  "remove-history": ({ index }) => { state.history.splice(index, 1); persist(); showHistory(); },
+  plan: () => showPlan(state.scene),
+  "plan-scene": ({ choice }) => showPlan(choice),
+  "plan-add": fillPlan,
+  "new-item": () => editItem("closet"),
+  "edit-list": ({ index }) => editItem("list", index),
+  "edit-closet": ({ index }) => editItem("closet", index),
+  "remove-list": ({ index }) => {
+    const item = state.list[index];
+    confirmChange("移出清单", `将「${item.name}」移出购物清单？`, () => {
+      state.list.splice(index, 1); commit("已移出清单");
+    }, "确认移出");
+  },
+  "remove-closet": ({ index }) => {
+    const item = state.closet[index];
+    confirmChange("删除衣物", `删除「${item.name}」及穿着记录？` + (item.purchased ? `本季已买金额将减少 ${money(item.price)}。` : ""), () => {
+      state.closet.splice(index, 1); commit("已删除衣物");
     });
-    link.classList.add("is-active");
-    link.setAttribute("aria-current", "page");
-  });
+  },
+  wear: ({ index }) => {
+    const item = state.closet[index];
+    if (item.count >= 99999) return toast("已达记录上限");
+    item.count++;
+    commit("已记录穿着");
+  },
+  promote: ({ index }) => {
+    const [item] = state.list.splice(index, 1);
+    state.list.splice(index - 1, 0, item);
+    commit("已提高优先级");
+  },
+  purchase: ({ index }) => {
+    const item = state.list[index];
+    show("确认购买", html`<form class="form" id="purchase-form" data-index="${index}"><h3>${item.name}</h3>
+      <label>实付金额（元）<input name="paid" type="number" min="1" max="${limits.item}" inputmode="numeric" required value="${item.price}"></label>
+      <p class="hint">这笔金额计入本季已买，单品同时转入衣橱。</p><button type="submit" class="primary wide">确认已买</button></form>`);
+  },
+  "undo-buy": ({ index }) => {
+    const item = state.closet[index];
+    confirmChange("撤销购买", `将「${item.name}」放回清单并清除这件衣物的穿着记录？`, () => {
+      const error = transfer(state, item, "list");
+      if (error) return toast(error);
+      commit("已放回购物清单");
+    }, "撤销购买");
+  },
+  confirm: () => confirmAction?.(),
+};
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled) return;
+  const { mode: nextMode, action, group, choice } = button.dataset;
+  if (nextMode && nextMode !== mode) {
+    changeMode(nextMode);
+    example = false;
+    price.value = parseProduct(input.value, mode).price || "";
+    updateDecision();
+    input.focus();
+  } else if (group) {
+    if (group === "looks") lookFilter = choice;
+    if (group === "closet") closetFilter = choice;
+    paint();
+    $('[data-group="' + group + '"][data-choice="' + choice + '"]')?.focus({ preventScroll: true });
+  } else if (action) actions[action]?.(button.dataset);
 });
 
-const sectionObserver = "IntersectionObserver" in window
-  ? new IntersectionObserver((entries) => {
-      const visible = entries
-        .filter((entry) => entry.isIntersecting)
-        .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-      if (!visible) return;
-      const active = query(`.side-nav a[href="#${visible.target.id}"]`);
-      if (!active) return;
-      queryAll(".side-nav a").forEach((item) => {
-        const isActive = item === active;
-        item.classList.toggle("is-active", isActive);
-        if (isActive) item.setAttribute("aria-current", "page");
-        else item.removeAttribute("aria-current");
-      });
-    }, { rootMargin: "-20% 0px -65%", threshold: [0, 0.25, 0.6] })
-  : null;
+$(".conditions").addEventListener("input", (event) => {
+  const field = event.target;
+  if (field === input) {
+    const parsed = parseProduct(input.value, mode);
+    if (example || mode === "link" || result.product.name !== parsed.name || result.product.price !== parsed.price) {
+      price.value = parsed.price || "";
+    }
+    example = false;
+  } else if (field === price) example = false;
+  else if (["scene", "preference"].includes(field.name)) {
+    state[field.name] = field.value;
+    persist();
+  }
+  updateDecision();
+});
 
-sectionObserver && queryAll("#decision-center, #shopping, #formulas, #radar, #closet, #guide")
-  .forEach((section) => sectionObserver.observe(section));
+document.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const data = Object.fromEntries(new FormData(form));
+  if (form.id === "budget-form") {
+    state.budget = Number(data.limit);
+    commit("本季预算已更新");
+  } else if (form.id === "edit-form") {
+    const { collection, item } = editing;
+    const error = putItem(state, collection, { ...item, ...data }, item);
+    if (error) {
+      $("#edit-error").hidden = false;
+      $("#edit-error").textContent = error;
+      return;
+    }
+    closetFilter = "全部";
+    commit("已保存单品");
+  } else if (form.id === "purchase-form") {
+    const item = state.list[form.dataset.index];
+    const previous = item.price;
+    item.price = Number(data.paid);
+    const error = transfer(state, item, "closet");
+    if (error) { item.price = previous; return toast(error); }
+    commit("已记入本季购买和衣橱");
+  }
+});
 
-restoreState();
-renderShoppingList();
-renderClosetItems();
-renderDecisionHistory();
-evaluateProduct({ persist: false });
+sheet.addEventListener("cancel", (event) => { event.preventDefault(); close(); });
+sheet.addEventListener("click", (event) => {
+  if (event.target !== sheet) return;
+  const rect = sheet.getBoundingClientRect();
+  if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) close();
+});
+window.addEventListener("hashchange", () => { close(); paint(true); });
+window.addEventListener("storage", (event) => {
+  if (event.key !== storageKey && event.key !== null) return;
+  close();
+  state = loadState();
+  drawChoices(draft());
+  paint();
+  toast("本机记录已在其他页面更新");
+});
+drawSamples();
+populate(catalog.shirt);
+paint(true);
