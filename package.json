@@ -1,6 +1,6 @@
 {
   "name": "clean-tech-summer-agent",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,14 +8,14 @@
     "dev": "npm run build && npx --yes wrangler@4.110.0 pages dev dist",
     "build": "node scripts/build-pages.mjs",
     "check": "node scripts/verify-static-site.mjs",
-    "test:core": "node --test scripts/test-decision-core.mjs",
+    "test:core": "node --test scripts/test-decision-core.mjs scripts/test-outfits.mjs",
     "test:agent": "node --test scripts/test-agent-function.mjs",
     "test:agent:live": "node scripts/live-agent-smoke.mjs",
     "test:browser": "npm run build && node scripts/verify-browser.mjs",
     "verify:production": "npm run build && node scripts/verify-production.mjs",
     "deploy:test": "npm run build && node scripts/deploy-smoke.mjs",
     "deploy:cloudflare": "npm run build && npx --yes wrangler@4.110.0 pages deploy dist --project-name clean-tech-summer-agent --branch main",
-    "test": "npm run check && node --test scripts/test-decision-core.mjs scripts/test-agent-function.mjs && npm run deploy:test",
+    "test": "npm run check && node --test scripts/test-decision-core.mjs scripts/test-outfits.mjs scripts/test-agent-function.mjs && npm run deploy:test",
     "optimize:images": "powershell -ExecutionPolicy Bypass -File scripts/optimize-images.ps1"
   },
   "engines": {

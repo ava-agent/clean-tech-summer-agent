@@ -5,10 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <meta name="description" content="Clean Tech Summer 男装搭配与购物决策。比较单品、按场景规划清单，记录真实衣橱和本季预算。">
+  <meta property="og:title" content="衣橱 Agent · Clean Tech Summer">
+  <meta property="og:description" content="今天怎么穿？先用衣橱搭出一套，再看还缺什么、需要花多少。">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://style.rxcloud.group/">
+  <meta property="og:image" content="https://style.rxcloud.group/assets/optimized/look-promenade.webp">
+  <meta property="og:image:alt" content="浅蓝短袖衬衫、深灰长裤和灰银跑鞋的夏日通勤造型">
   <title>衣橱 Agent · Clean Tech Summer</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/assets/optimized/linen-shirt.webp" as="image">
+  <link rel="modulepreload" href="/views.js">
+  <link rel="modulepreload" href="/catalog.js">
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/script.js"></script>
 </head>
@@ -40,6 +47,9 @@
       <section id="desk" aria-labelledby="heading">
         <div class="section-heading main-heading">
           <div class="paired-title"><h1 id="heading">单品决策</h1><span class="edition">Clean Tech Summer</span></div>
+          <button type="button" class="plain stylist-entry" data-action="stylist">
+            <svg aria-hidden="true"><use href="/icons.svg#WandSparkles"/></svg>今天怎么穿
+          </button>
           <button type="button" class="plain budget" data-action="budget" title="编辑本季预算">
             <svg aria-hidden="true"><use href="/icons.svg#Wallet"/></svg>
             <span id="budget-label">本季可用</span><strong id="budget-value"></strong>
@@ -50,7 +60,8 @@
           <div class="gallery">
             <div class="gallery-main">
               <div id="preview"></div>
-              <span id="photo-label"></span>
+              <div id="photo-label"></div>
+              <div id="look-switch"></div>
               <button type="button" class="icon-button white-button" data-action="zoom" title="查看款式大图" aria-label="查看款式大图"><svg aria-hidden="true"><use href="/icons.svg#Maximize2"/></svg></button>
             </div>
             <div id="samples" aria-label="示例单品"></div>
@@ -95,8 +106,8 @@
               </div>
             </div>
             <div id="judgment" aria-live="polite" aria-atomic="true"></div>
-            <div id="metrics"></div>
             <div id="impact"></div>
+            <div id="match"></div>
             <div id="result-actions"></div>
           </section>
         </div>

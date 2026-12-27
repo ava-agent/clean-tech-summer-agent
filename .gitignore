@@ -10,3 +10,4 @@ output/
 .playwright-cli/
 playwright-report/
 test-results/
+summer-wardrobe*.json

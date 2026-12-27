@@ -1,4 +1,5 @@
-import { catalog, categories, essentials, looks, pitfalls, preferences, scenes, shoes } from "./catalog.js";
+import { catalog, categories, essentials, looks, lookImage, pitfalls, preferences, scenes, shoes } from "./catalog.js";
+import { compose } from "./outfits.js";
 import { budgetPlan, compareCandidate, findItem, outfitFor, parseProduct, scenarioPlan, unitCost } from "./decision-core.js";
 
 export const $ = (selector) => document.querySelector(selector);
@@ -31,6 +32,57 @@ export function photo(key, category, alt = "") {
   }
   return html`<span class="photo photo-${key}" role="img" aria-label="${alt || catalog[key].name}"></span>`;
 }
+export function garment(item, key = parseProduct(item.name).key) {
+  return item.photo ? html`<img class="photo personal" src="${item.photo}" alt="${item.name}">` :
+    photo(key, item.category, item.name);
+}
+export function portrait(index, priority = false) {
+  const look = looks[index];
+  return html`<img class="look-photo" width="704" height="880" src="${lookImage(index)}"
+    alt="${look.title}：${look.items.map((key) => catalog[key].name).join("、")}"
+    fetchpriority="${priority ? "high" : "low"}" loading="${priority ? "eager" : "lazy"}">`;
+}
+
+export function drawGallery(result, fit, count, current, single) {
+  const { item, product, owned, pending } = result;
+  const selected = owned || pending || item;
+  const outfit = fit && !single;
+  const image = outfit ? portrait(fit.index, true) : garment(selected, product.key);
+  // Keep the actual image in the DOM while updating an unrelated field.
+  if ($("#preview").imageKey !== image.text) {
+    render("#preview", image);
+    $("#preview").imageKey = image.text;
+  }
+  $('[data-action="zoom"]').hidden = !fit && !product.key && !selected.photo;
+  render("#photo-label", fit ? html`<div class="segmented" role="group" aria-label="预览方式">
+    <button data-action="portrait" aria-pressed="${!single}" aria-label="上身参考" title="上身参考">上身</button>
+    <button data-action="single" aria-pressed="${single}" title="${selected.photo ? "我的照片" : product.exact ? "单品" : "同类款式参考"}">${selected.photo ? "照片" : product.exact ? "单品" : "同类"}</button>
+  </div>` : html`<span>${item.category ? "同类参考" : "待选单品"}</span>`);
+  render("#look-switch", outfit ? html`<button class="white-button plain" data-action="fit" title="打开试搭间">
+    ${looks[fit.index].title} ${icon("ArrowUpRight")}</button>
+    ${count > 1 ? html`<div class="carousel">
+      ${tool("prev", "ChevronLeft", "上一套")}<span>${current + 1} / ${count}</span>${tool("next", "ChevronRight", "下一套")}</div>` : ""}` : "");
+}
+
+export function kitPhotos(fit) {
+  return html`<span class="kit-photos">${fit.rows.filter((row) => row.item).map(({ item, status, fixed }) =>
+    html`<span class="part ${fixed ? "fixed" : ""}" title="${item.name}">${garment(item)}
+      ${status === "owned" ? icon("Check") : status === "pending" ? icon("ShoppingBag") : ""}</span>`)}</span>`;
+}
+export function fitNote(fit) {
+  if (fit.complete) return "衣橱已齐 · 无需添购";
+  return `已有 ${fit.owned}/${fit.total} 件 · ${fit.cost === null ? "价格待补充" : "整套还需 " + money(fit.cost)}`;
+}
+function matching(fit, count) {
+  return fit ? html`<div class="title-line"><b>${looks[fit.index].title}</b>
+    <div class="actions">
+      ${count > 1 ? html`<button class="plain link" data-action="cycle">${icon("RefreshCw")}换一套</button>` : ""}
+      <button class="plain link" data-action="fit">试搭间${icon("ChevronRight")}</button>
+    </div></div>
+    <button class="match-items" data-action="fit" aria-label="查看整套搭配和补齐费用">
+      ${kitPhotos(fit)}<span>${fitNote(fit)}${fit.extra ? "（估算）" : ""}</span>
+    </button>` : html`<button class="plain link" data-action="catalog">${icon("LayoutGrid")}浏览本季单品</button>`;
+}
 
 export function drawChoices(draft) {
   const radio = (group, value, active) => html`<label><input type="radio" name="${group}" value="${value}" ${active ? "checked" : ""}><span>${value}</span></label>`;
@@ -38,13 +90,10 @@ export function drawChoices(draft) {
   render("#preferences", preferences.map((choice) => radio("preference", choice, draft.preference === choice)));
 }
 
-export function drawDecision(result, state, isExample) {
-  const { item, ready, product, score, scores, verdict, reason, status, cpw, after, pending, owned } = result;
+export function drawDecision(result, state, isExample, fit, count) {
+  const { item, ready, product, score, verdict, reason, status, cpw, after, pending, owned } = result;
   const key = product.key;
   $("#sample-price").hidden = !isExample;
-  $("#photo-label").textContent = !key ? "待选单品" : isExample ? "示例单品" : "同类款式参考";
-  $('[data-action="zoom"]').hidden = !key;
-  render("#preview", photo(key, item.category));
   for (const button of document.querySelectorAll("#samples button[data-key]")) {
     button.setAttribute("aria-pressed", String(button.dataset.key === key));
   }
@@ -53,15 +102,12 @@ export function drawDecision(result, state, isExample) {
   }
   const style = status === "buy" ? "buy" : status === "owned" ? "owned" : ready ? "caution" : "incomplete";
   const symbol = style === "buy" ? "CircleCheck" : style === "owned" ? "Shirt" : ready ? "CirclePause" : "Info";
-  render("#judgment", html`<h3 class="verdict ${style}">${icon(symbol)}${verdict}</h3><p>${reason}</p>`);
+  render("#judgment", html`<div class="judgment-title"><h3 class="verdict ${style}">${icon(symbol)}${verdict}</h3>
+    <button type="button" data-action="details" class="plain link">${ready ? `匹配 ${score} 分` : "评估方式"} ${icon("ChevronRight")}</button></div>
+    <p>${reason}</p>`);
   render(".quick-verdict", html`<span class="verdict ${style}">${icon(symbol)}${verdict}</span>
     <span>${cpw ? "¥" + cpw + " / 次" : "查看详情"}${icon("ArrowDown")}</span>`);
-  const labels = ["风格匹配", "场景适配", "复穿潜力", "预算余量"];
-  render("#metrics", html`
-    ${Object.values(scores).map((value, i) => html`<div class="meter">
-      <span>${labels[i]}</span><progress value="${ready ? value : 0}" max="100" aria-label="${labels[i]}"></progress><b>${ready ? value : "—"}</b>
-    </div>`)}
-    <button type="button" data-action="details" class="plain link">${ready ? `综合匹配 ${score} 分` : "评估方式"} ${icon("ChevronRight")}</button>`);
+  render("#match", matching(fit, count));
   render("#impact", html`<div><span>预计每次穿着</span><strong>${cpw ? "¥" + cpw : "—"}</strong></div>
     <div><span>${owned ? "本季可用" : pending ? "更新后可用" : "加入后可用"}</span><strong class="${after < 0 && ready ? "negative" : ""}">${ready ? money(after) : "—"}</strong></div>`);
   const comparison = compareCandidate(result, state);
@@ -79,17 +125,23 @@ export function drawSamples() {
     <button data-action="catalog" title="更多单品" aria-label="更多单品">${icon("LayoutGrid")}</button>`);
 }
 
-const lookImage = (i) => html`<span class="look-photo look-${i}" role="img" aria-label="${looks[i].title}穿搭示意"></span>`;
-export function drawLooks(state, scene, starred) {
+export function drawLooks(state, scene, starred, fits = [], current) {
   render("#look-filters", ["全部", ...scenes].map((s) => tab("looks", s, s === scene)));
   $(".favorites").setAttribute("aria-pressed", String(starred));
   $("#favorites-count").textContent = state.savedLooks.length ? ` (${state.savedLooks.length})` : "";
-  const results = looks.flatMap((look, index) => {
+  const order = fits.map(({ index }) => index);
+  const rank = (i) => i === current && scene === "全部" && !starred ? 50 : order.includes(i) ? order.indexOf(i) :
+    looks[i].scenes.includes(state.scene) ? 10 : 20;
+  const results = looks.map((_, i) => i).sort((a, b) => rank(a) - rank(b)).flatMap((index) => {
+    const look = looks[index];
     const saved = state.savedLooks.includes(index);
     if (starred && !saved || scene !== "全部" && !look.scenes.includes(scene)) return [];
+    const fit = compose(state, { index });
     return [html`<article class="look">
       <button class="look-link" data-action="look" data-index="${index}" aria-label="查看${look.title}">
-        ${lookImage(index)}<span class="look-caption"><b>${look.title}</b>${icon("ArrowUpRight")}</span>
+        ${portrait(index)}<span class="look-caption"><b>${look.title}</b>${icon("ArrowUpRight")}</span>
+        <span class="look-note">${fit.complete ? fit.changed ? "可用衣橱替代" : "衣橱已齐" :
+          `${fit.changed ? "可复用 " : "已有 "}${fit.owned}/${fit.total} · 还需约 ${money(fit.cost)}`}</span>
       </button>
       <button class="heart icon-button white-button" data-action="favorite" aria-label="收藏${look.title}" aria-pressed="${saved}" title="${saved ? "取消收藏" : "收藏"}" data-index="${index}">${icon("Heart")}</button>
     </article>`];
@@ -98,7 +150,7 @@ export function drawLooks(state, scene, starred) {
 }
 
 function smallProduct(item, detail, extra, key = parseProduct(item.name).key) {
-  return html`<div class="product-row">${photo(key, item.category)}
+  return html`<div class="product-row">${garment(item, key)}
     <div class="row-copy"><strong>${item.name}</strong><span>${detail}</span></div>${extra}</div>`;
 }
 const tryItem = (key) => html`<button class="plain link" data-action="sample" data-key="${key}">试算 ${icon("ChevronRight")}</button>`;
@@ -129,16 +181,9 @@ export function planView(state, scene, keys) {
       ${available.length ? `添加 ${available.length} 件 · ${money(available.reduce((sum, row) => sum + row.item.price, 0))}` : "暂无预算内缺项"}</button>`;
 }
 
-export function lookView(index, state) {
-  const look = looks[index];
-  return html`<div class="look-detail">${lookImage(index)}
-    <div><div class="kicker">LOOK 0${index + 1} / ${look.scenes.join(" · ")}</div>
-      <p>${look.detail}</p>${planView(state, look.scenes[0], look.items)}
-    </div></div>`;
-}
-
-export function adviceView(result, state, status, advice) {
-  const options = outfitFor(result, state);
+export function adviceView(result, state, status, advice, fit) {
+  const options = fit ? fit.rows.filter((row) => !row.fixed && row.item)
+    .map((row) => ({ item: row.item, status: row.label })) : outfitFor(result, state);
   return html`<h3>${result.item.name} · ${result.scene}</h3>
     <div class="rows">${options.map(({ item, status }) => smallProduct(item, status))}</div>
     <h3>试穿检查</h3><p>${result.check}</p>
@@ -155,8 +200,12 @@ export function adviceView(result, state, status, advice) {
 
 export function detailsView(result, state) {
   const { issues, item, after, score, ready, check, alternative, warnings, matches, pending, owned } = result;
+  const labels = ["风格匹配", "场景适配", "复穿潜力", "预算余量"];
   return html`${ready ? html`<h3>${item.name} · ${score} 分</h3>
     <p>${result.reason}</p>
+    ${Object.values(result.scores).map((value, i) => html`<div class="meter">
+      <span>${labels[i]}</span><progress value="${value}" max="100" aria-label="${labels[i]}"></progress><b>${value}</b>
+    </div>`)}
     <div class="summary-rows">${line("场景参考", !result.ref ? "缺少同类参考" : matches ? "符合常见场景" : "并非常见场景")}
       ${line("风格提醒", warnings.join("、") || "未发现强烈冲突")}
       ${line("本季当前可用", money(budgetPlan(state).remaining))}
@@ -195,22 +244,28 @@ export function listView(state) {
       smallProduct(item, `${money(item.price)} · 已记入衣橱`, html`<button class="plain link" data-index="${state.closet.indexOf(item)}" data-action="undo-buy">撤销购买</button>`))}</div>` : ""}`;
 }
 
-export function closetView(state, filter) {
+export function closetView(state, filter, outfits) {
   const items = state.closet.filter((item) => filter === "全部" || item.category === filter);
-  return html`${heading("我的衣橱", html`<button class="primary" data-action="new-item">${icon("Plus")}录入单品</button>`)}
+  return html`${heading("我的衣橱", html`<div class="actions">
+    <button class="plain link" data-action="today">${icon("WandSparkles")}今天怎么穿</button>
+    <button class="secondary" data-action="bulk">${icon("ListChecks")}批量录入</button>
+    <button class="primary" data-action="new-item">${icon("Plus")}录入单品</button></div>`)}
+    ${outfits}
     <div class="filters category-filter" role="group" aria-label="衣橱品类">${["全部", ...categories].map((name) => tab("closet", name, filter === name))}
       <span>${items.length} 件</span></div>
     ${items.length ? html`<div class="closet-grid">${items.map((item) => {
       const price = unitCost(item.price, item.count);
       const i = state.closet.indexOf(item);
       return html`<article class="closet-item">
-        ${photo(parseProduct(item.name).key, item.category)}
+        <button class="closet-preview" data-action="style-item" data-index="${i}" aria-label="围绕${item.name}搭配">
+          ${garment(item)}<span>${icon("Layers")}试搭</span>
+        </button>
         <h3>${item.name}</h3><span>${item.purchased ? "本季已买" : item.category} · ${item.price ? money(item.price) : "价格未填"}</span>
         <p>穿过 ${item.count} 次 ${price ? `· ¥${price} / 次` : ""}</p>
         <div class="actions"><button class="secondary" data-action="wear" data-index="${i}">${icon("Plus")}穿一次</button>
           ${tool("edit-closet", "Pencil", "编辑衣物", i)}${tool("remove-closet", "Trash2", "删除衣物", i)}</div></article>`;
     })}</div>` : empty("Shirt", state.closet.length ? "这个品类还没有记录" : "从常穿的第一件开始", html`<button class="secondary" data-action="new-item">${icon("Plus")}录入已有单品</button>`)}
-    ${help("款式图为同类示意。穿着成本按记录的价格和实际穿着次数计算。")}`;
+    ${help("未添加照片时显示同类示意。穿着成本按记录的价格和实际穿着次数计算。")}`;
 }
 
 export function guideView(state) {
@@ -227,14 +282,14 @@ export function guideView(state) {
       ${photo(key)}<b>${catalog[key].name}</b><span>${findItem(state.closet, catalog[key].name) ? "已拥有" : "参考 " + money(catalog[key].price)}</span></button>`)}</div>
     <h2 class="sub-heading">按品类选购</h2>
     <div class="guide-grid">${guide.map(([name, file, intro, keys]) => html`<section>
-      <img loading="lazy" src="/assets/optimized/${file}-buy-types-720.jpg" alt="${name}款式参考">
+      <img loading="lazy" width="720" height="538" src="/assets/optimized/${file}-buy-types-720.jpg" alt="${name}款式参考">
       <h3>${name}</h3><p>${intro}</p>
       ${keys.map((key) => html`<details><summary>${catalog[key].name}</summary>
         <p>${catalog[key].check}</p><p>搜索词 · ${catalog[key].search}</p>${tryItem(key)}</details>`)}
     </section>`)}</div>
     <div class="guide-bottom"><section><h2>跑鞋选择</h2><p>型号仅供试穿比较，参考价不代表实时售价。</p>
       ${shoes.map(([model, detail], i) => html`<div class="shoe-row"><h3>${model}</h3><p>${detail}</p><button data-action="shoe" data-index="${i}" class="plain link">试算这款 ${icon("ArrowRight")}</button></div>`)}</section>
-      <section><h2>购买避坑</h2><img loading="lazy" src="/assets/optimized/avoid-types-720.jpg" alt="高对比、堆叠等款式对比">
+      <section><h2>购买避坑</h2><img loading="lazy" width="720" height="538" src="/assets/optimized/avoid-types-720.jpg" alt="高对比、堆叠等款式对比">
         ${pitfalls.map(([title, tip]) => html`<details><summary>${title}</summary><p>${tip}</p></details>`)}</section></div>`;
 }
 

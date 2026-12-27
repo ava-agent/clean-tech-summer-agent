@@ -95,21 +95,25 @@ export const catalog = {
 };
 
 export const looks = [
-  { title: "轻松通勤", scenes: ["通勤", "长走"], items: ["tee", "trousers", "runner"],
+  { title: "轻松通勤", image: "office", scenes: ["通勤", "长走"], items: ["tee", "trousers", "runner"],
     detail: "用素白和深灰留出上下身层次，裤脚轻碰鞋面，露一点灰银就够了。" },
-  { title: "夏日散步", scenes: ["高温", "长走"], items: ["shirt", "shorts", "runner"],
+  { title: "夏日散步", image: "seaside", scenes: ["高温", "长走"], items: ["shirt", "shorts", "runner"],
     detail: "衬衫自然放下，裤脚落在膝盖附近，白袜连接浅蓝和灰银。优先选平整轻薄的面料。" },
-  { title: "夜间约会", scenes: ["约会"], items: ["polo", "jeans", "runner"],
-    detail: "针织和牛仔靠质感区分深色，领口松开一颗。图中是黑鞋，灰银鞋能让下半身更轻。" },
-  { title: "周末漫游", scenes: ["高温", "居家", "约会"], items: ["shirt", "tee", "shorts", "runner"],
-    detail: "白 T 打底，开衫敞穿。图中是深蓝短裤，换成炭灰也能保留浅上深下的层次。" },
-  { title: "城市长走", scenes: ["长走", "通勤"], items: ["overshirt", "tee", "trousers", "runner"],
-    detail: "用短袖外搭取代厚外套。保持裤脚干净，图中的深色跑鞋也可以换成合脚的灰银款。" },
-  { title: "午后咖啡", scenes: ["约会", "通勤"], items: ["polo", "jeans", "trainer"],
-    detail: "浅灰针织配深蓝牛仔，白色鞋面呼应上身。换黑色 Polo 则更适合傍晚。" },
-  { title: "休闲黑调", scenes: ["高温", "居家"], items: ["polo", "shorts", "runner"],
-    detail: "黑与炭灰用不同质地拉开层次。图中的深色跑鞋可换灰银，让脚下更轻快。" },
+  { title: "夜间约会", image: "night", scenes: ["约会"], items: ["polo", "jeans", "runner"],
+    detail: "针织和牛仔靠质感区分深色，领口松开一颗。灰银鞋在夜色里提亮脚下。" },
+  { title: "周末漫游", image: "courtyard", scenes: ["高温", "居家", "约会"], items: ["shirt", "tee", "shorts", "runner"],
+    detail: "白 T 打底，浅蓝衬衫敞开穿。内层下摆不要长过衬衫，炭灰短裤留出膝盖。" },
+  { title: "城市长走", image: "garden", scenes: ["长走", "通勤"], items: ["overshirt", "tee", "trousers", "runner", "cap"],
+    detail: "橄榄绿短袖当薄外套，里面留一条白色。帽檐和裤脚呼应，走路前先试鞋跟。" },
+  { title: "午后咖啡", image: "cafe", scenes: ["约会", "通勤"], items: ["polo", "jeans", "trainer"],
+    detail: "黑色翻领和靛蓝牛仔收住上身，用一双白色低帮鞋把深色裤脚衬出来。" },
+  { title: "休闲黑调", image: "terrace", scenes: ["高温", "居家"], items: ["polo", "shorts", "runner"],
+    detail: "黑色针织和炭灰短裤用质地拉开层次。银色鞋面是这套里唯一的亮点。" },
+  { title: "晴日通勤", image: "promenade", scenes: ["通勤", "约会"], items: ["shirt", "trousers", "runner", "tote"],
+    detail: "开领衬衫自然放下，长裤从腰到鞋面留一条干净直线。黑色托特包压住浅蓝的轻盈感。" },
 ];
+
+export const lookImage = (index) => "/assets/optimized/look-" + looks[index].image + ".webp";
 
 export const essentials = {
   通勤: ["shirt", "trousers", "runner", "tee", "tote"],

@@ -15,7 +15,7 @@ const storage = () => {
   return { setItem: (k, value) => map.set(k, value), getItem: (k) => map.get(k) ?? null, removeItem: (k) => map.delete(k) };
 };
 
-test("all catalog entries, scenes and seven outfit recipes resolve to valid styles", () => {
+test("all catalog entries, scenes and eight outfit recipes resolve to valid styles", () => {
   for (const [key, row] of Object.entries(catalog)) {
     assert.equal(parseProduct(row.name).key, key);
     assert.equal(parseProduct(row.name).category, row.category);
@@ -23,7 +23,7 @@ test("all catalog entries, scenes and seven outfit recipes resolve to valid styl
     assert.ok(row.scenes.every((scene) => scenes.includes(scene)));
   }
   for (const scene of scenes) assert.ok(essentials[scene].every((key) => catalog[key].scenes.includes(scene)));
-  assert.equal(looks.length, 7);
+  assert.equal(looks.length, 8);
   assert.ok(looks.every((look) => look.items.every((key) => catalog[key])));
 });
 
@@ -42,7 +42,7 @@ test("find the main item before styling directions, including short English titl
   for (const [name, key] of [
     ["白 T 恤，搭配黑色西裤", "tee"], ["T-shirt white", "tee"],
     ["浅蓝开领短袖衬衫，想搭炭灰短裤和跑鞋", "shirt"], ["百搭黑色针织 Polo 搭配牛仔裤", "polo"],
-    ["Polo Shirt", "polo"], ["灰色牛仔短裤", "jeans"], ["黑色短裤 + 白色T恤", "shorts"],
+    ["Polo Shirt", "polo"], ["灰色牛仔短裤", "shorts"], ["denim shorts", "shorts"], ["黑色短裤 + 白色T恤", "shorts"],
     ["棉麻衬衫，配一双大logo跑鞋", "shirt"], ["GEL-1130 想搭浅蓝衬衫", "runner"],
   ]) assert.equal(parseProduct(name).key, key, name);
   assert.deepEqual(parseProduct("素色衬衫，想搭大logo跑鞋").risks, []);
@@ -222,7 +222,7 @@ test("v2 and v3 storage migrates prices, filters unsafe URLs and drops stale pro
 test("malformed state is bounded, deduplicated and safe to use", () => {
   const bad = normalize({ closet: [{ name: "黑色Polo" }, { name: "黑色Polo" }], budget: -1,
     list: [{ name: "黑色Polo", price: 10 }, { name: "衬衫", price: "no" }, null],
-    savedLooks: [-1, 0, 0, 6, 7, "3"], history: [null, {}, { input: "T恤", createdAt: 1e33 }] });
+    savedLooks: [-1, 0, 0, 6, 8, "3"], history: [null, {}, { input: "T恤", createdAt: 1e33 }] });
   assert.equal(bad.closet.length, 1);
   assert.equal(bad.list.length, 0);
   assert.deepEqual(bad.savedLooks, [0, 6]);

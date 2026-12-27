@@ -47,7 +47,7 @@ async function newPage(width, height, setup = null) {
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
-const action = (page, key) => page.locator(`[data-action="${key}"]:visible`).first();
+const action = (page, key) => page.locator(`:is(dialog[open], body:not(:has(dialog[open]))) [data-action="${key}"]:visible`).first();
 const click = (page, key) => action(page, key).click();
 const saved = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
 const see = (page, selector, value) => page.locator(selector).filter({ hasText: value }).first().waitFor();
@@ -73,7 +73,7 @@ async function audit(page, label, wcag = true) {
       if (visible(node) && node.scrollWidth > node.clientWidth + 2) failures.push(node.className + " overflow");
     }
     for (const node of document.querySelectorAll("button,nav a")) {
-      if (visible(node) && node.scrollWidth > node.clientWidth + 2) failures.push("text overflow: " + node.textContent);
+      if (visible(node) && node.scrollWidth > node.clientWidth + 2) failures.push("text overflow: " + (node.textContent.trim() || node.getAttribute("aria-label")));
     }
     return [...new Set(failures)];
   });
@@ -104,7 +104,7 @@ async function shopping(page) {
   await see(page, ".budget-stats", "¥2,101");
   await click(page, "edit-list");
   await page.locator("#edit-form input[name=price]").fill("270");
-  await page.locator("#edit-form button").click();
+  await page.locator("#edit-form button[type=submit]").click();
   await see(page, ".budget-stats", "¥2,130");
   await click(page, "purchase");
   await page.locator("#purchase-form input").fill("249");
@@ -118,7 +118,7 @@ async function shopping(page) {
   await click(page, "new-item");
   await page.locator('#edit-form input[name="name"]').fill("深灰直筒西裤");
   await page.locator('#edit-form select').selectOption({ label: "下装" });
-  await page.locator("#edit-form button").click();
+  await page.locator("#edit-form button[type=submit]").click();
   assert.equal((await saved(page)).closet.length, 2);
   await audit(page, "closet");
   await screenshot(page, "closet");
@@ -190,18 +190,20 @@ async function recommendations(page) {
   await click(page, "advice");
   await audit(page, "advice dialog");
   const calls = [];
-  let release;
+  let release, intercepted;
   const delay = new Promise((resolve) => { release = resolve; });
+  const pending = new Promise((resolve) => { intercepted = resolve; });
   await page.route("**/api/agent", async (route) => {
     const req = route.request();
     calls.push(req.postDataJSON());
-    if (calls.length === 1) await delay;
+    if (calls.length === 1) { intercepted(); await delay; }
     if (calls.length === 2) return route.fulfill({ status: 503, json: { error: "offline" } });
     if (calls.length === 3) return route.fulfill({ status: 429, json: { error: "limited" } });
     return route.fulfill({ status: 200, json: { advice: sampleAdvice } }).catch(() => {});
   });
-  const pending = page.waitForRequest("**/api/agent");
+  const request = page.waitForRequest("**/api/agent");
   await click(page, "generate");
+  await request;
   await pending;
   assert.deepEqual(calls[0], { type: "短裤", color: "黑色", scene: "高温", preference: "舒适优先" });
   await page.keyboard.press("Escape");
@@ -283,6 +285,7 @@ async function mobileFlows(page) {
   assert.ok(film.duration > 5.9 && film.duration < 6.2);
   if (type !== webkit) assert.deepEqual([film.width, film.height], [1280, 720]);
   await click(page, "close");
+  await action(page, "shoe").scrollIntoViewIfNeeded();
   await click(page, "shoe");
   await see(page, "#judgment", "再比较一下");
   assert.match(await page.locator("#product").inputValue(), /ASICS GEL-1130/);
@@ -328,27 +331,220 @@ async function migrate() {
   console.log("Legacy migration, no HTML injection, multi-tab changes and blocked storage passed.");
 }
 
+async function outfitFlows(page, mobile = false) {
+  const prefix = mobile ? "mobile-" : "";
+  const calls = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" || request.url().endsWith("/api/agent")) calls.push(request.url());
+  });
+  const cover = page.locator("#preview img");
+  const start = await cover.getAttribute("src");
+  assert.match(start, /look-promenade/);
+  await click(page, "next");
+  assert.match(await cover.getAttribute("src"), /look-seaside/);
+  await click(page, "single");
+  await page.locator("#preview .photo-shirt").waitFor();
+  await click(page, "portrait");
+  await click(page, "prev");
+  assert.equal(await cover.getAttribute("src"), start);
+  assert.equal(await page.locator("#price").inputValue(), "299");
+  await see(page, "#match", "1,426");
+  await click(page, "fit");
+  await see(page, "#sheet", "当前单品");
+  await audit(page, prefix + "studio");
+  await screenshot(page, prefix + "studio");
+  if (mobile) {
+    await page.setViewportSize({ width: 320, height: 680 });
+    await audit(page, "narrow studio", false);
+    await screenshot(page, "narrow-studio");
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+  await page.locator('[data-action="swap"][data-index="2"]').click();
+  await see(page, ".swap-choice", "少付 ¥240");
+  await page.locator(".swap-choice").filter({ hasText: "白色低帮板鞋" }).click();
+  await see(page, "#sheet", "1,186");
+  await page.locator('[data-action="swap"][data-index="3"]').click();
+  await page.locator('[data-action="choose"][data-index="-1"]').click();
+  await see(page, "#sheet", "¥987");
+  await click(page, "save-fit");
+  await see(page, ".saved-fits", "¥987");
+  assert.equal((await saved(page)).outfits.length, 1);
+  await page.reload();
+  await click(page, "saved-fit");
+  await see(page, "#sheet", "白色低帮板鞋");
+  await click(page, "owned-only");
+  await see(page, "#sheet", "缺少上衣");
+  await page.locator('#sheet [data-action="swap"]').first().click();
+  assert.equal(await page.locator(".swap-choice").count(), 0);
+  await click(page, "back-fit");
+  await click(page, "bulk");
+  await audit(page, prefix + "bulk");
+  for (const key of ["shirt", "trousers", "trainer"]) {
+    await page.locator(`#bulk-form input[value="${key}"]`).check();
+  }
+  await page.locator("#bulk-form button").click();
+  await see(page, "#sheet", "衣橱已齐");
+  await click(page, "wear-fit");
+  await see(page, ".saved-fits", "今天已穿");
+  const data = await saved(page);
+  assert.deepEqual(data.closet.map((item) => item.count), [1, 1, 1]);
+  assert.ok(data.closet.every((item) => !item.price && !item.purchased));
+  assert.equal(data.wearLog.length, 1);
+  await click(page, "logs");
+  await click(page, "undo-wear");
+  await click(page, "confirm");
+  assert.ok((await saved(page)).closet.every((item) => item.count === 0));
+  await click(page, "edit-closet");
+  await page.locator("#item-file").setInputFiles({ name: "bad.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") });
+  await see(page, "#toast", "JPG");
+  await page.locator("#item-file").setInputFiles("assets/optimized/linen-shirt.webp");
+  await page.locator("#photo-field .personal").waitFor();
+  await audit(page, prefix + "photo");
+  await page.locator("#edit-form button[type=submit]").click();
+  const withPhoto = await saved(page);
+  assert.match(withPhoto.closet[0].photo, /^data:image\/jpeg;base64,/);
+  assert.ok(withPhoto.closet[0].photo.length <= 72000);
+  assert.equal(withPhoto.outfits[0].items[0].photo, undefined);
+  await page.reload();
+  await page.locator(".closet-item .personal").waitFor();
+  await click(page, "settings");
+  const backupDownload = page.waitForEvent("download");
+  await click(page, "backup");
+  const snapshot = await (await backupDownload).path();
+  await click(page, "erase");
+  await click(page, "confirm");
+  assert.equal((await saved(page)).outfits.length, 0);
+  await click(page, "settings");
+  await page.locator("#backup-file").setInputFiles(snapshot);
+  await click(page, "confirm");
+  assert.deepEqual(await saved(page), withPhoto);
+  await page.locator(".closet-item .personal").waitFor();
+  await audit(page, prefix + "outfit closet");
+  await screenshot(page, prefix + "my-outfits");
+  await click(page, "saved-fit");
+  await see(page, "#sheet", "衣橱已齐");
+  const imageDownload = page.waitForEvent("download");
+  await click(page, "poster");
+  const posterFile = await imageDownload;
+  const png = await readFile(await posterFile.path());
+  assert.equal(png.toString("ascii", 1, 4), "PNG");
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1400, 1120]);
+  assert.ok(png.length > 100000);
+  if (!mobile) await posterFile.saveAs(imagePath("outfit-board"));
+  await click(page, "close");
+  await click(page, "style-item");
+  await see(page, ".slot", "当前单品");
+  await click(page, "close");
+  await click(page, "edit-closet");
+  await click(page, "remove-photo");
+  await page.locator("#edit-form button[type=submit]").click();
+  assert.equal((await saved(page)).closet[0].photo, undefined);
+  await click(page, "today");
+  await see(page, ".recommendations", "衣橱已齐");
+  await click(page, "close");
+  await click(page, "delete-fit");
+  await click(page, "confirm");
+  assert.equal((await saved(page)).outfits.length, 0);
+  assert.deepEqual(calls, [], "wardrobe photos, poster, changes and outfit log stay local");
+  console.log(prefix + "styling, swaps, bulk, save, log, undo, local photo, export and privacy passed.");
+}
+
+async function stylistFlows(page, prefix) {
+  const calls = [];
+  page.on("request", (request) => { if (request.method() !== "GET") calls.push(request.url()); });
+  await click(page, "stylist");
+  assert.equal(new URL(page.url()).hash, "#today");
+  await page.reload();
+  await page.locator("#stylist-form").waitFor();
+  const ask = async (text) => {
+    await page.locator("#stylist-form input").fill(text);
+    await page.locator("#stylist-form button[type=submit]").click();
+  };
+  await audit(page, prefix + "recommendations");
+  await screenshot(page, prefix + "stylist");
+  if (prefix) {
+    await page.setViewportSize({ width: 320, height: 680 });
+    await audit(page, "narrow stylist", false);
+    await screenshot(page, "narrow-stylist");
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+  await ask("通勤穿衬衫，不要短裤，新增不超过1500元");
+  await ask("换成小白鞋");
+  await see(page, ".intent-line", "不要短裤");
+  await see(page, ".intent-line", "1500");
+  const cards = await page.locator(".pick-copy").allTextContents();
+  assert.ok(cards.length > 0 && cards.every((s) => s.includes("衬衫") && s.includes("板鞋") && !s.includes("短裤")));
+  await click(page, "try-pick");
+  await see(page, "#sheet", "白色低帮板鞋");
+  await click(page, "back-picks");
+  await click(page, "undo-intent");
+  assert.doesNotMatch(await page.locator(".intent-line").innerText(), /板鞋/);
+  await ask("预算好几千");
+  await see(page, "#stylist-form", "没有识别出金额");
+  await click(page, "clear-intent");
+  await ask("高温，别穿短裤，新增不超过500元");
+  await see(page, ".no-outfits", "287");
+  await audit(page, prefix + "empty recommendation");
+  await click(page, "bulk");
+  for (const key of ["trousers", "runner"]) await page.locator(`#bulk-form input[value="${key}"]`).check();
+  await page.locator("#bulk-form button").click();
+  await see(page, ".intent-line", "高温");
+  await see(page, ".recommendations", "新增");
+  await click(page, "try-pick");
+  await see(page, "#sheet", "衣橱已有");
+  await click(page, "plan-add");
+  await see(page, ".budget-stats", "待买");
+  const state = await saved(page);
+  assert.ok(state.list.reduce((sum, item) => sum + item.price, 0) <= 500);
+  assert.ok(state.list.length && state.list.every((row) => row.category === "上衣"));
+  await page.goto(url + "/#look-08");
+  await see(page, "#sheet", "LOOK 08");
+  await page.reload();
+  await see(page, "#sheet", "晴日通勤");
+  await click(page, "close");
+  assert.equal(new URL(page.url()).hash, "#looks");
+  assert.deepEqual(calls, []);
+  console.log(prefix + "styling conversation, hard exclusions, budget and closet handoff passed.");
+}
+
 try {
   browser = await type.launch({ headless: true, channel });
   console.log(`${url} | ${engine} ${browser.version()} | ${folder}`);
-  const desktop = await newPage(1440, 960);
-  await audit(desktop, "desktop dashboard");
-  await screenshot(desktop, "desktop", true);
-  for (const width of [320, 360, 390, 430, 600, 661, 760, 768, 820, 981, 1024, 1280, 1600]) {
-    await desktop.setViewportSize({ width, height: 880 });
-    await audit(desktop, "width " + width, false);
-    if ([320, 768, 1024, 1280].includes(width)) await screenshot(desktop, "width-" + width);
+  if (process.env.TEST_FOCUS !== "outfits") {
+    const desktop = await newPage(1440, 960);
+    await audit(desktop, "desktop dashboard");
+    await screenshot(desktop, "desktop", true);
+    for (const width of [320, 360, 390, 430, 600, 661, 760, 768, 820, 981, 1024, 1280, 1600]) {
+      await desktop.setViewportSize({ width, height: 880 });
+      await audit(desktop, "width " + width, false);
+      if ([320, 768, 1024, 1280].includes(width)) await screenshot(desktop, "width-" + width);
+    }
+    await desktop.setViewportSize({ width: 1440, height: 960 });
+    await shopping(desktop);
+    await recommendations(desktop);
+    await desktop.context().close();
+    const mobile = await newPage(390, 844);
+    await mobileFlows(mobile);
+    await mobile.context().close();
   }
-  await desktop.setViewportSize({ width: 1440, height: 960 });
-  await shopping(desktop);
-  await recommendations(desktop);
-  await desktop.context().close();
-  const mobile = await newPage(390, 844);
-  await mobileFlows(mobile);
-  await mobile.context().close();
-  if (!online) await migrate();
-  console.log(`${scans.length} automated WCAG scans, 14 widths and network checks completed.`);
+  for (const [width, height] of [[1440, 960], [390, 844]]) {
+    const outfit = await newPage(width, height);
+    await outfitFlows(outfit, width === 390);
+    await outfit.context().close();
+    const stylist = await newPage(width, height);
+    await stylistFlows(stylist, width === 390 ? "mobile-" : "");
+    await stylist.context().close();
+  }
+  if (!online && process.env.TEST_FOCUS !== "outfits") await migrate();
+  console.log(`${scans.length} automated WCAG scans, ${process.env.TEST_FOCUS === "outfits" ? 3 : 14} widths and network checks completed.`);
   assert.deepEqual(issues, []);
+} catch (error) {
+  const page = browser?.contexts().at(-1)?.pages().at(-1);
+  if (page && !page.isClosed()) {
+    console.error("Failure at", page.url().split("?")[0], await page.locator("#judgment").textContent({ timeout: 1000 }).catch(() => ""));
+    await screenshot(page, "failure").catch(() => {});
+  }
+  throw error;
 } finally {
   if (issues.length) console.error(JSON.stringify([...new Set(issues)], null, 2));
   await browser?.close();

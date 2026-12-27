@@ -42,7 +42,7 @@ const patterns = [
   ["overshirt", /(?:工装|橄榄绿|军绿).*?衬[衫衣]|overshirt/i],
   ["tee", /t[ -]?(?:恤|shirt)|短袖\s*t|[灰白黑]色?\s*t\b|素\s*t\b|圆领短袖|\btee\b/i],
   ["shirt", /衬[衫衣]|古巴领|开领|(?:camp |linen )?shirt\b/i],
-  ["shorts", /百慕大|短裤|五分裤|bermuda|shorts/i],
+  ["shorts", /(?:牛仔)?(?:百慕大|短裤|五分裤)|bermuda|(?:denim )?shorts/i],
   ["jeans", /牛仔(?:裤|直筒|宽直)?|jeans|denim/i],
   ["trousers", /西裤|长裤|直筒裤|休闲裤|阔腿裤|宽裤|裤子|trousers|pants/i],
   ["trainer", /板鞋|小白鞋|帆布鞋|低帮鞋|trainer/i],
@@ -221,7 +221,7 @@ export function outfitFor(result, state) {
   return rows;
 }
 
-export function summary(result, state, advice) {
+export function summary(result, state, advice, fit) {
   const { item, verdict, reason, scene, preference, cpw, alternative, check } = result;
   const { spent, pending } = budgetPlan(state);
   return [
@@ -230,7 +230,8 @@ export function summary(result, state, advice) {
     `${verdict}：${reason}`,
     `预计穿 ${item.wears} 次，约 ¥${cpw} / 次`,
     `本季预算 ¥${state.budget}，已买 ¥${spent}，清单 ¥${pending}`,
-    `搭配：${outfitFor(result, state).map(({ item }) => item.name).join(" + ")}`,
+    `搭配：${(fit?.rows || outfitFor(result, state)).map(({ item }) => item.name).join(" + ")}`,
+    ...(fit && fit.cost !== null ? [`整套还需 ¥${fit.cost}（清单待付 ¥${fit.pending}，新增 ¥${fit.extra}）`] : []),
     `试穿：${check}`, `替代：${alternative}`,
     ...(advice ? [`AI 搭配建议：${advice.outfit}`, `AI 试穿提醒：${advice.tip}`] : []),
   ].join("\n");

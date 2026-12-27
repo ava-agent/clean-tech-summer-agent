@@ -2,18 +2,20 @@ import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as lucide from "lucide";
+import { looks } from "../catalog.js";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const dist = join(root, "dist");
 const files = [
   "index.html", "styles.css", "script.js", "catalog.js", "decision-core.js",
-  "wardrobe.js", "advice.js", "views.js", "_headers", "_routes.json", "404.html",
+  "wardrobe.js", "advice.js", "views.js", "outfits.js", "studio.js", "media.js", "stylist.js",
+  "_headers", "_routes.json", "404.html",
 ];
 const media = [
   "accessories-buy-types-720.jpg", "avoid-types-720.jpg", "bottoms-buy-types-720.jpg",
   "capsule.webp", "clean-tech-summer-agent-hero-1600.jpg", "clean-tech-summer-agent-promo-720.mp4",
   "linen-shirt.webp", "shoes-buy-types-720.jpg", "silver-running-shoe-820.jpg",
-  "summer-tryon-contact-sheet-1100.jpg", "tops-buy-types-720.jpg",
+  "tops-buy-types-720.jpg", ...looks.map((look) => "look-" + look.image + ".webp"),
 ];
 
 await rm(dist, { recursive: true, force: true });
@@ -35,7 +37,7 @@ await cp(join(root, "node_modules", "lucide", "LICENSE"), join(dist, "assets", "
 
 // Resolve just the icons referenced by the UI at build time. No client library or CDN.
 const names = new Set();
-for (const file of ["index.html", "views.js", "script.js"]) {
+for (const file of ["index.html", "views.js", "studio.js", "script.js"]) {
   const source = await readFile(join(root, file), "utf8");
   for (const [, name] of source.matchAll(/(?:icons\.svg#|")([A-Z][a-zA-Z0-9]*)"/g)) {
     if (Array.isArray(lucide[name])) names.add(name);
